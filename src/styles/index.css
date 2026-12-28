@@ -1,0 +1,36 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body {
+    overflow-x: hidden;
+  }
+  body {
+    @apply bg-pink font-sans text-ink antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-brand;
+  }
+  :focus-visible {
+    outline: 3px solid #b83249;
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  /* wide, faint vertical stripes */
+  .stripes {
+    background-color: #ffd4ce;
+    background-image: repeating-linear-gradient(
+      90deg,
+      #ffd4ce 0,
+      #ffd4ce 48px,
+      #feccc5 48px,
+      #feccc5 96px
+    );
+  }
+}

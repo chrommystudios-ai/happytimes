@@ -1,0 +1,45 @@
+{
+  "placeholder": true,
+  "desktop": {
+    "dir": "/frames",
+    "count": 180,
+    "ext": "svg",
+    "width": 1280,
+    "height": 720
+  },
+  "mobile": {
+    "dir": "/frames-mobile",
+    "count": 90,
+    "ext": "svg",
+    "width": 540,
+    "height": 960
+  },
+  "mobileMaxWidth": 767,
+  "preload": 20,
+  "captions": [
+    {
+      "at": 0,
+      "text": "Mix"
+    },
+    {
+      "at": 0.18,
+      "text": "Bake"
+    },
+    {
+      "at": 0.36,
+      "text": "Layer"
+    },
+    {
+      "at": 0.54,
+      "text": "Frost"
+    },
+    {
+      "at": 0.72,
+      "text": "Decorate"
+    },
+    {
+      "at": 0.9,
+      "text": "Order your cake"
+    }
+  ]
+}
