@@ -10,7 +10,7 @@ const Builder = lazy(() => import('./pages/Builder'))
 const Cart = lazy(() => import('./pages/Cart'))
 const Login = lazy(() => import('./pages/Login'))
 const SignUpPage = lazy(() => import('./pages/SignUp'))
-const SSOCallback = lazy(() => import('./pages/SSOCallback'))
+const AuthCallback = lazy(() => import('./pages/AuthCallback'))
 const About = lazy(() => import('./pages/About'))
 const Contact = lazy(() => import('./pages/Contact'))
 const Privacy = lazy(() => import('./pages/Privacy'))
@@ -39,7 +39,7 @@ export default function App() {
           <Route path="cart" element={<Cart />} />
           <Route path="login/*" element={<Login />} />
           <Route path="sign-up/*" element={<SignUpPage />} />
-          <Route path="sso-callback" element={<SSOCallback />} />
+          <Route path="auth/callback" element={<AuthCallback />} />
           <Route path="reset-password" element={<Navigate to="/login" replace />} />
           <Route path="about" element={<About />} />
           <Route path="contact" element={<Contact />} />

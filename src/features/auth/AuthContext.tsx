@@ -1,7 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
-import { ClerkFailed, ClerkLoaded, useAuth as useClerkAuth, useClerk, useSession, useUser } from '@clerk/react'
-import { isClerkConfigured } from '../../lib/env'
-import { setSupabaseTokenGetter, supabase } from '../../lib/supabase'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import type { Session, User } from '@supabase/supabase-js'
+import { supabase } from '../../lib/supabase'
 import { clearPendingPhotos } from '../cart/photoStore'
 import { safeReturnPath } from './authHelpers'
 
@@ -9,6 +8,7 @@ export interface AppUser {
   id: string
   email: string
   fullName: string
+  avatarUrl?: string
 }
 
 export interface UserProfile {
@@ -19,9 +19,13 @@ export interface UserProfile {
 
 interface AuthValue {
   user: AppUser | null
+  currentUser: AppUser | null
+  isAuthenticated: boolean
+  isLoading: boolean
+  /** Alias of isLoading kept for existing pages. */
   loading: boolean
-  clerkReady: boolean
-  clerkError: boolean
+  authError: string
+  clearAuthError: () => void
   profile: UserProfile | null
   profileLoading: boolean
   isAdmin: boolean
@@ -33,26 +37,30 @@ interface AuthValue {
   openLogin: (returnTo?: string) => void
   closeLogin: () => void
   updateProfile: (fullName: string, phone?: string) => Promise<string | null>
+  signInWithGoogle: (returnTo?: string) => Promise<string | null>
   signOut: () => Promise<void>
 }
 
 const AuthContext = createContext<AuthValue | null>(null)
 
-function SignalEffect({ onFire }: { onFire: () => void }) {
-  useEffect(() => {
-    onFire()
-  }, [onFire])
-  return null
+export const AUTH_NEXT_KEY = 'happytimes.auth_next'
+
+function toAppUser(u: User | null | undefined): AppUser | null {
+  if (!u) return null
+  const m = (u.user_metadata ?? {}) as Record<string, unknown>
+  const str = (v: unknown) => (typeof v === 'string' ? v : '')
+  return {
+    id: u.id,
+    email: u.email ?? str(m.email),
+    fullName: str(m.full_name) || str(m.name),
+    avatarUrl: str(m.avatar_url) || str(m.picture) || undefined,
+  }
 }
 
-function ClerkAuthBridge({ children }: { children: ReactNode }) {
-  const { isLoaded, isSignedIn, userId, getToken } = useClerkAuth()
-  const { user: clerkUser } = useUser()
-  const { session } = useSession()
-  const clerk = useClerk()
-
-  const [clerkReady, setClerkReady] = useState(false)
-  const [clerkError, setClerkError] = useState(false)
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [session, setSession] = useState<Session | null>(null)
+  const [isLoading, setIsLoading] = useState(Boolean(supabase))
+  const [authError, setAuthError] = useState('')
   const [profileState, setProfileState] = useState<{ uid: string; profile: UserProfile | null }>({
     uid: '',
     profile: null,
@@ -60,107 +68,86 @@ function ClerkAuthBridge({ children }: { children: ReactNode }) {
   const [loginOpen, setLoginOpen] = useState(false)
   const [loginReturnTo, setLoginReturnTo] = useState('')
 
-  const handleReady = useCallback(() => setClerkReady(true), [])
-  const handleFailed = useCallback(() => setClerkError(true), [])
-
-  // Wire Clerk session JWT into both REST and Realtime clients, and re-sync when tab returns from idle
+  // Single auth listener for the whole app.
   useEffect(() => {
-    setSupabaseTokenGetter(async () => {
-      try {
-        if (session) return await session.getToken()
-        return await getToken()
-      } catch {
-        return null
-      }
-    })
-
     if (!supabase) return
     const client = supabase
     let alive = true
 
-    const syncRealtimeToken = async (fresh = false) => {
-      if (!isLoaded || !isSignedIn) {
-        client.realtime.setAuth()
-        return
-      }
-      try {
-        const token = session
-          ? await session.getToken(fresh ? { skipCache: true } : undefined)
-          : await getToken()
-        if (alive && token) client.realtime.setAuth(token)
-      } catch {
-        /* ignore transient token errors */
-      }
-    }
+    void client.auth.getSession().then(({ data, error }) => {
+      if (!alive) return
+      if (error) setAuthError(error.message)
+      setSession(data.session)
+      setIsLoading(false)
+    })
 
-    void syncRealtimeToken(false)
+    const { data: sub } = client.auth.onAuthStateChange((_event, next) => {
+      if (!alive) return
+      setSession(next)
+      setIsLoading(false)
+    })
 
-    const onVisibility = () => {
-      if (document.visibilityState === 'visible') {
-        void syncRealtimeToken(true)
-      }
-    }
-    document.addEventListener('visibilitychange', onVisibility)
     return () => {
       alive = false
-      document.removeEventListener('visibilitychange', onVisibility)
+      sub.subscription.unsubscribe()
     }
-  }, [session, getToken, isLoaded, isSignedIn])
+  }, [])
 
-  const uid = isLoaded && isSignedIn && userId ? userId : ''
-  const email = clerkUser?.primaryEmailAddress?.emailAddress ?? ''
-  const fullName = clerkUser?.fullName ?? clerkUser?.firstName ?? ''
+  const user = useMemo(() => toAppUser(session?.user), [session])
+  const uid = user?.id ?? ''
 
-  const user: AppUser | null = uid ? { id: uid, email, fullName } : null
-  const profileLoading = Boolean(supabase && uid && profileState.uid !== uid)
-  const profile = uid && profileState.uid === uid ? profileState.profile : null
-  const isAdmin = profile?.role === 'admin'
-
-  // Sync Clerk user to public.profiles on login
+  // Profile row is created/updated by a database trigger on auth.users; just read it.
   useEffect(() => {
-    if (!supabase || !uid || !session) return
+    if (!supabase || !uid) return
     const client = supabase
     let alive = true
-
     void (async () => {
-      const { data, error } = await client.rpc('sync_clerk_profile', {
-        p_email: email || null,
-        p_full_name: fullName || null,
-      })
-      if (!alive) return
-      if (!error && data) {
-        setProfileState({ uid, profile: data as UserProfile })
-        return
+      let data: UserProfile | null = null
+      for (let attempt = 0; attempt < 3 && !data; attempt++) {
+        const res = await client.from('profiles').select('full_name,phone,role').eq('id', uid).maybeSingle()
+        data = (res.data as UserProfile | null) ?? null
+        if (!data && attempt < 2) await new Promise((r) => setTimeout(r, 400))
       }
-      // Fallback read if sync failed (e.g. Clerk Third-Party Auth not enabled yet in Supabase)
-      const { data: fallback } = await client
-        .from('profiles')
-        .select('full_name,phone,role')
-        .eq('id', uid)
-        .maybeSingle()
       if (!alive) return
       setProfileState({
         uid,
-        profile: (fallback as UserProfile | null) ?? {
-          full_name: fullName || null,
-          phone: null,
-          role: 'customer',
-        },
+        profile: data ?? { full_name: user?.fullName || null, phone: null, role: 'customer' },
       })
     })()
-
     return () => {
       alive = false
     }
-  }, [uid, session, email, fullName])
+  }, [uid, user?.fullName])
+
+  const profileLoading = Boolean(supabase && uid && profileState.uid !== uid)
+  const profile = uid && profileState.uid === uid ? profileState.profile : null
+  const isAdmin = profile?.role === 'admin'
 
   const openLogin = useCallback((returnTo?: string) => {
     setLoginReturnTo(returnTo ? safeReturnPath(returnTo, '') : '')
     setLoginOpen(true)
   }, [])
 
-  const closeLogin = useCallback(() => {
-    setLoginOpen(false)
+  const closeLogin = useCallback(() => setLoginOpen(false), [])
+  const clearAuthError = useCallback(() => setAuthError(''), [])
+
+  const signInWithGoogle = useCallback(async (returnTo?: string): Promise<string | null> => {
+    if (!supabase) return 'Sign-in is not configured.'
+    setAuthError('')
+    try {
+      sessionStorage.setItem(AUTH_NEXT_KEY, safeReturnPath(returnTo, '/login?welcome=1'))
+    } catch {
+      /* ignore */
+    }
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: window.location.origin + '/auth/callback' },
+    })
+    if (error) {
+      setAuthError(error.message)
+      return error.message
+    }
+    return null
   }, [])
 
   const updateProfile = async (nextName: string, phone?: string): Promise<string | null> => {
@@ -183,7 +170,6 @@ function ClerkAuthBridge({ children }: { children: ReactNode }) {
 
   const signOut = async () => {
     setProfileState({ uid: '', profile: null })
-    supabase?.realtime.setAuth()
     await clearPendingPhotos()
     try {
       localStorage.removeItem('happytimes.cart.v1')
@@ -192,76 +178,42 @@ function ClerkAuthBridge({ children }: { children: ReactNode }) {
       /* ignore */
     }
     window.dispatchEvent(new Event('happytimes:logout'))
-    await clerk.signOut({ redirectUrl: '/' })
+    if (supabase) {
+      const { error } = await supabase.auth.signOut()
+      if (error) setAuthError(error.message)
+    }
+    setSession(null)
+    window.location.assign('/')
   }
 
   return (
     <AuthContext.Provider
       value={{
         user,
-        loading: !isLoaded && !clerkError,
-        clerkReady,
-        clerkError,
+        currentUser: user,
+        isAuthenticated: Boolean(user),
+        isLoading,
+        loading: isLoading,
+        authError,
+        clearAuthError,
         profile,
         profileLoading,
         isAdmin,
         adminLoading: profileLoading,
         needsProfile: false,
-        configured: isClerkConfigured,
+        configured: Boolean(supabase),
         loginOpen,
         loginReturnTo,
         openLogin,
         closeLogin,
         updateProfile,
+        signInWithGoogle,
         signOut,
       }}
     >
-      <ClerkLoaded>
-        <SignalEffect onFire={handleReady} />
-      </ClerkLoaded>
-      <ClerkFailed>
-        <SignalEffect onFire={handleFailed} />
-      </ClerkFailed>
       {children}
     </AuthContext.Provider>
   )
-}
-
-export function AuthProvider({ children }: { children: ReactNode }) {
-  const [loginOpen, setLoginOpen] = useState(false)
-  const [loginReturnTo, setLoginReturnTo] = useState('')
-
-  if (!isClerkConfigured) {
-    return (
-      <AuthContext.Provider
-        value={{
-          user: null,
-          loading: false,
-          clerkReady: false,
-          clerkError: false,
-          profile: null,
-          profileLoading: false,
-          isAdmin: false,
-          adminLoading: false,
-          needsProfile: false,
-          configured: false,
-          loginOpen,
-          loginReturnTo,
-          openLogin: (r) => {
-            setLoginReturnTo(safeReturnPath(r, '/account'))
-            setLoginOpen(true)
-          },
-          closeLogin: () => setLoginOpen(false),
-          updateProfile: async () => 'Clerk is not configured.',
-          signOut: async () => {},
-        }}
-      >
-        {children}
-      </AuthContext.Provider>
-    )
-  }
-
-  return <ClerkAuthBridge>{children}</ClerkAuthBridge>
 }
 
 // eslint-disable-next-line react-refresh/only-export-components

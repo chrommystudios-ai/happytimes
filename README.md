@@ -1,16 +1,17 @@
 # Happy Times
 
-Mobile-first ordering site for a home bakery. React + Vite + TypeScript + Tailwind + Clerk + Supabase. INR, `Asia/Kolkata`, Cash on Delivery only.
+Mobile-first ordering site for a home bakery. React + Vite + TypeScript + Tailwind + Supabase (Auth + DB). INR, `Asia/Kolkata`, Cash on Delivery only.
 
-## Supabase + Clerk setup
+## Supabase setup (Google sign-in via Supabase Auth)
 
-1. Copy `.env.example` to `.env` and fill `VITE_CLERK_PUBLISHABLE_KEY`, `VITE_SUPABASE_URL`, and `VITE_SUPABASE_ANON_KEY`, plus business details (`VITE_BAKERY_PHONE`, `VITE_BAKERY_WHATSAPP`, `VITE_BAKERY_EMAIL`, `VITE_BAKERY_ADDRESS`, `VITE_BAKERY_FSSAI`).
-2. In Clerk Dashboard → **Connect with Supabase**, enable the `role: "authenticated"` claim on Clerk session tokens, and ensure Google OAuth is enabled.
-3. In Supabase Dashboard → **Authentication → Third-Party Auth**, add your Clerk domain (`leading-peacock-3109.clerk.accounts.dev` for dev, and your custom Clerk production domain before launch).
-4. Apply the migrations in `supabase/migrations/` in order (`supabase db push` or SQL Editor).
-5. Sign in once with Google on the site, then promote the owner's email to admin if needed:
+1. Copy .env.example to .env and fill VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY, plus business details (VITE_BAKERY_*).
+2. Supabase Dashboard -> **Authentication -> Providers -> Google**: enable, paste the Google OAuth Client ID and Secret.
+3. Supabase Dashboard -> **Authentication -> URL Configuration**: Site URL https://happytimes.vercel.app; Redirect URLs https://happytimes.vercel.app/auth/callback and http://localhost:5173/auth/callback.
+4. Google Cloud Console -> OAuth client (Web): authorized redirect URI https://<project-ref>.supabase.co/auth/v1/callback; authorized JS origins https://happytimes.vercel.app.
+5. Apply the migrations in supabase/migrations/ in order (supabase db push or SQL Editor), including ...000012_supabase_auth_google.sql.
+6. Sign in once with Google on the site, then promote the owner's email to admin if needed:
 
-```sql
+`sql
 update public.profiles set role = 'admin'
 where lower(email) = lower('owner@example.com');
 ```
@@ -18,7 +19,7 @@ where lower(email) = lower('owner@example.com');
 ## Production launch checklist (Vercel + Supabase + Clerk + Resend)
 
 1. **Clerk Production:** Switch your Clerk app to a **Production** instance on your live domain with your own Google OAuth client credentials, copy `VITE_CLERK_PUBLISHABLE_KEY` (`pk_live_...`) into Vercel environment variables, and add your production Clerk issuer domain in Supabase Third-Party Auth.
-2. **Owner & customer emails (Resend):** Verify a sending domain in Resend, then set secrets and deploy `notify-owner` with JWT gateway check off (the function verifies Clerk JWTs & RLS directly through PostgREST):
+2. **Owner & customer emails (Resend):** Verify a sending domain in Resend, then set secrets and deploy `notify-owner` with JWT gateway check off (the function verifies Supabase Auth JWTs & RLS directly through PostgREST):
 
 ```sh
 supabase secrets set RESEND_API_KEY=re_xxx OWNER_EMAIL=owner@example.com RESEND_FROM_EMAIL="Happy Times <orders@yourdomain.com>"

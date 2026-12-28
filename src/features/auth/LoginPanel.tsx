@@ -1,8 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
-import { useClerk, useSignIn } from '@clerk/react'
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Button from '../../components/ui/Button'
-import { isLocalhost, isProductionClerkKey } from '../../lib/env'
 import { useAuth } from './AuthContext'
 import { safeReturnPath } from './authHelpers'
 
@@ -13,23 +11,6 @@ interface Props {
   hideTitle?: boolean
   initialError?: string
   onComplete?: () => void
-}
-
-function extractClerkError(err: unknown): string {
-  if (!err || typeof err !== 'object') return 'Something went wrong. Please try again.'
-  const e = err as {
-    longMessage?: string
-    message?: string
-    code?: string
-    errors?: Array<{ longMessage?: string; message?: string }>
-  }
-  return (
-    e.errors?.[0]?.longMessage ||
-    e.errors?.[0]?.message ||
-    e.longMessage ||
-    e.message ||
-    'Something went wrong. Please try again.'
-  )
 }
 
 function GoogleMark() {
@@ -58,78 +39,33 @@ function GoogleMark() {
 }
 
 function GoogleLoginForm({ title, note, returnTo, hideTitle, initialError = '', onComplete }: Props) {
-  const { user, profile, profileLoading, isAdmin, clerkReady, clerkError } = useAuth()
-  const clerk = useClerk()
-  const { signIn, fetchStatus } = useSignIn()
+  const { user, profile, profileLoading, isAdmin, isLoading, authError, signInWithGoogle } = useAuth()
   const nav = useNavigate()
 
   const [redirecting, setRedirecting] = useState(false)
   const [error, setError] = useState(initialError)
-  const timeoutRef = useRef<number | null>(null)
 
-  const liveOnLocalhost = isProductionClerkKey && isLocalhost
-  const loaded = clerkReady || clerk.loaded
-  const busy = redirecting || fetchStatus === 'fetching'
+  const loaded = !isLoading
+  const busy = redirecting
   const destAfterLogin = returnTo ? safeReturnPath(returnTo, '/account') : '/login?welcome=1'
   const signedInDest = safeReturnPath(returnTo, isAdmin ? '/admin' : '/account')
-
-  useEffect(() => {
-    return () => {
-      if (timeoutRef.current !== null) window.clearTimeout(timeoutRef.current)
-    }
-  }, [])
-
-  const environmentDiagnostic = liveOnLocalhost
-    ? 'Your local .env is using a Clerk Production key (pk_live_...), which only runs on https://happytimes.vercel.app. Put your Development key (pk_test_...) in local .env for localhost, and set pk_live_... in Vercel.'
-    : clerkError
-      ? 'Could not reach Clerk authentication. Check that /api/clerk-proxy and CLERK_SECRET_KEY are deployed on Vercel.'
-      : ''
+  const environmentDiagnostic = authError
 
   async function handleGoogle() {
-    if (busy || liveOnLocalhost || clerkError) return
-    if (!loaded) {
-      setError('Authentication is still initializing. Please try again in a moment.')
-      return
-    }
+    if (busy || !loaded) return
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       setError('You appear to be offline. Connect to the internet and try again.')
       return
     }
-
     setError('')
     setRedirecting(true)
-
-    try {
-      sessionStorage.setItem('happytimes.sso_next', destAfterLogin)
-    } catch {
-      /* ignore */
-    }
-
-    timeoutRef.current = window.setTimeout(() => {
-      setRedirecting(false)
-      setError(
-        'Google sign-in did not open. Ensure Google OAuth is enabled with a Client ID & Secret in your Clerk Production Dashboard.',
-      )
-    }, 9000)
-
-    try {
-      const { error: err } = await signIn.sso({
-        strategy: 'oauth_google',
-        redirectUrl: destAfterLogin,
-        redirectCallbackUrl: `/sso-callback?next=${encodeURIComponent(destAfterLogin)}`,
-      })
-      if (err) {
-        if (timeoutRef.current !== null) window.clearTimeout(timeoutRef.current)
-        setError(extractClerkError(err))
-        setRedirecting(false)
-      }
-    } catch (e) {
-      if (timeoutRef.current !== null) window.clearTimeout(timeoutRef.current)
-      setError(extractClerkError(e))
+    const err = await signInWithGoogle(destAfterLogin)
+    // On success the browser is redirected to Google, so only reset on failure.
+    if (err) {
+      setError(err)
       setRedirecting(false)
     }
   }
-
   if (user) {
     if (profileLoading) {
       return (
@@ -214,7 +150,7 @@ export default function LoginPanel(props: Props) {
       <div className="grid gap-3">
         {!props.hideTitle && <h2 className="text-xl font-black text-coral">{props.title ?? 'Sign in'}</h2>}
         <p role="note" className="rounded-xl bg-pink p-3 text-sm">
-          Add <code>VITE_CLERK_PUBLISHABLE_KEY</code> to <code>.env</code> to enable Google login.
+          Add <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code> to <code>.env</code> to enable Google login.
         </p>
       </div>
     )
