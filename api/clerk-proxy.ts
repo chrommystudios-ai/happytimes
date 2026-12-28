@@ -19,7 +19,7 @@ export default async function handler(req: Request): Promise<Response> {
   }
 
   const incomingUrl = new URL(req.url)
-  const rawProxyUrl = procEnv.CLERK_PROXY_URL || `${incomingUrl.origin}/__clerk`
+  const rawProxyUrl = procEnv.CLERK_PROXY_URL || 'https://happytimes.vercel.app/__clerk'
   const rewrittenPath = incomingUrl.searchParams.get('__path')
   incomingUrl.searchParams.delete('__path')
 
@@ -33,10 +33,10 @@ export default async function handler(req: Request): Promise<Response> {
   const targetUrl = `https://frontend-api.clerk.services${normalizedPath}${qs ? `?${qs}` : ''}`
 
   const headers = new Headers(req.headers)
-  headers.delete('host')
+  for (const h of ['host', 'connection', 'content-length', 'x-forwarded-host', 'x-forwarded-proto', 'x-forwarded-port']) headers.delete(h)
   headers.set('Clerk-Proxy-Url', rawProxyUrl)
   headers.set('Clerk-Secret-Key', secretKey)
-  const clientIp = req.headers.get('x-forwarded-for') || req.headers.get('x-real-ip')
+  const clientIp = req.headers.get('x-real-ip') || req.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
   if (clientIp) {
     headers.set('X-Forwarded-For', clientIp)
   }
@@ -47,11 +47,17 @@ export default async function handler(req: Request): Promise<Response> {
       headers,
       body: req.method === 'GET' || req.method === 'HEAD' ? undefined : req.body,
       redirect: 'manual',
+      // @ts-expect-error duplex is required for streaming bodies on edge runtime
+      duplex: 'half',
     })
+    const outHeaders = new Headers(upstream.headers)
+    outHeaders.delete('content-encoding')
+    outHeaders.delete('content-length')
+    outHeaders.delete('transfer-encoding')
     return new Response(upstream.body, {
       status: upstream.status,
       statusText: upstream.statusText,
-      headers: upstream.headers,
+      headers: outHeaders,
     })
   } catch (err) {
     return new Response(
