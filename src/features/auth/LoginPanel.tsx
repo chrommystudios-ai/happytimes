@@ -1,7 +1,8 @@
-import { useState } from 'react'
-import { useSignIn } from '@clerk/react'
+import { useEffect, useRef, useState } from 'react'
+import { useClerk, useSignIn } from '@clerk/react'
 import { useNavigate } from 'react-router-dom'
 import Button from '../../components/ui/Button'
+import { isLocalhost, isProductionClerkKey } from '../../lib/env'
 import { useAuth } from './AuthContext'
 import { safeReturnPath } from './authHelpers'
 
@@ -10,13 +11,25 @@ interface Props {
   note?: string
   returnTo?: string
   hideTitle?: boolean
+  initialError?: string
   onComplete?: () => void
 }
 
 function extractClerkError(err: unknown): string {
   if (!err || typeof err !== 'object') return 'Something went wrong. Please try again.'
-  const e = err as { longMessage?: string; message?: string }
-  return e.longMessage || e.message || 'Something went wrong. Please try again.'
+  const e = err as {
+    longMessage?: string
+    message?: string
+    code?: string
+    errors?: Array<{ longMessage?: string; message?: string }>
+  }
+  return (
+    e.errors?.[0]?.longMessage ||
+    e.errors?.[0]?.message ||
+    e.longMessage ||
+    e.message ||
+    'Something went wrong. Please try again.'
+  )
 }
 
 function GoogleMark() {
@@ -44,37 +57,74 @@ function GoogleMark() {
   )
 }
 
-function GoogleLoginForm({ title, note, returnTo, hideTitle, onComplete }: Props) {
-  const { user, profile, profileLoading, isAdmin } = useAuth()
+function GoogleLoginForm({ title, note, returnTo, hideTitle, initialError = '', onComplete }: Props) {
+  const { user, profile, profileLoading, isAdmin, clerkReady, clerkError } = useAuth()
+  const clerk = useClerk()
   const { signIn, fetchStatus } = useSignIn()
   const nav = useNavigate()
 
   const [redirecting, setRedirecting] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState(initialError)
+  const timeoutRef = useRef<number | null>(null)
 
+  const liveOnLocalhost = isProductionClerkKey && isLocalhost
+  const loaded = clerkReady || clerk.loaded
   const busy = redirecting || fetchStatus === 'fetching'
   const destAfterLogin = returnTo ? safeReturnPath(returnTo, '/account') : '/login?welcome=1'
   const signedInDest = safeReturnPath(returnTo, isAdmin ? '/admin' : '/account')
 
+  useEffect(() => {
+    return () => {
+      if (timeoutRef.current !== null) window.clearTimeout(timeoutRef.current)
+    }
+  }, [])
+
+  const environmentDiagnostic = liveOnLocalhost
+    ? 'Your local .env is using a Clerk Production key (pk_live_...), which only runs on https://happytimes.vercel.app. Put your Development key (pk_test_...) in local .env for localhost, and set pk_live_... in Vercel.'
+    : clerkError
+      ? 'Could not reach Clerk authentication. Check that /api/clerk-proxy and CLERK_SECRET_KEY are deployed on Vercel.'
+      : ''
+
   async function handleGoogle() {
-    if (busy) return
+    if (busy || liveOnLocalhost || clerkError) return
+    if (!loaded) {
+      setError('Authentication is still initializing. Please try again in a moment.')
+      return
+    }
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       setError('You appear to be offline. Connect to the internet and try again.')
       return
     }
+
     setError('')
     setRedirecting(true)
+
+    try {
+      sessionStorage.setItem('happytimes.sso_next', destAfterLogin)
+    } catch {
+      /* ignore */
+    }
+
+    timeoutRef.current = window.setTimeout(() => {
+      setRedirecting(false)
+      setError(
+        'Google sign-in did not open. Ensure Google OAuth is enabled with a Client ID & Secret in your Clerk Production Dashboard.',
+      )
+    }, 9000)
+
     try {
       const { error: err } = await signIn.sso({
         strategy: 'oauth_google',
         redirectUrl: destAfterLogin,
-        redirectCallbackUrl: '/sso-callback',
+        redirectCallbackUrl: `/sso-callback?next=${encodeURIComponent(destAfterLogin)}`,
       })
       if (err) {
+        if (timeoutRef.current !== null) window.clearTimeout(timeoutRef.current)
         setError(extractClerkError(err))
         setRedirecting(false)
       }
     } catch (e) {
+      if (timeoutRef.current !== null) window.clearTimeout(timeoutRef.current)
       setError(extractClerkError(e))
       setRedirecting(false)
     }
@@ -117,6 +167,8 @@ function GoogleLoginForm({ title, note, returnTo, hideTitle, onComplete }: Props
     )
   }
 
+  const displayError = error || environmentDiagnostic
+
   return (
     <div className="grid gap-4">
       <div>
@@ -129,20 +181,26 @@ function GoogleLoginForm({ title, note, returnTo, hideTitle, onComplete }: Props
       <Button
         type="button"
         onClick={() => void handleGoogle()}
-        disabled={busy}
+        disabled={busy || Boolean(environmentDiagnostic) || !loaded}
         className="w-full gap-2.5"
       >
         <GoogleMark />
-        <span>{busy ? 'Connecting to Google…' : 'Continue with Google'}</span>
+        <span>
+          {busy
+            ? 'Connecting to Google…'
+            : !loaded && !environmentDiagnostic
+              ? 'Loading sign-in…'
+              : 'Continue with Google'}
+        </span>
       </Button>
 
       <p className="text-center text-xs text-ink/70">
         New and returning customers can sign in seamlessly with one tap.
       </p>
 
-      {error && (
-        <p role="alert" className="rounded-xl bg-pink p-3 text-sm font-bold text-berry">
-          {error}
+      {displayError && (
+        <p role="alert" className="rounded-xl bg-pink p-3 text-xs font-bold text-berry sm:text-sm">
+          {displayError}
         </p>
       )}
     </div>
@@ -154,7 +212,7 @@ export default function LoginPanel(props: Props) {
   if (!configured) {
     return (
       <div className="grid gap-3">
-        <h2 className="text-xl font-black text-coral">{props.title ?? 'Sign in'}</h2>
+        {!props.hideTitle && <h2 className="text-xl font-black text-coral">{props.title ?? 'Sign in'}</h2>}
         <p role="note" className="rounded-xl bg-pink p-3 text-sm">
           Add <code>VITE_CLERK_PUBLISHABLE_KEY</code> to <code>.env</code> to enable Google login.
         </p>

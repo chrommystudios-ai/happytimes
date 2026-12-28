@@ -27,7 +27,15 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
       {env.clerkPublishableKey ? (
-        <ClerkProvider publishableKey={env.clerkPublishableKey} afterSignOutUrl="/">
+        <ClerkProvider
+          publishableKey={env.clerkPublishableKey}
+          proxyUrl={env.clerkProxyUrl}
+          signInUrl="/login"
+          signUpUrl="/sign-up"
+          signInFallbackRedirectUrl="/login?welcome=1"
+          signUpFallbackRedirectUrl="/login?welcome=1"
+          afterSignOutUrl="/"
+        >
           {tree}
         </ClerkProvider>
       ) : (

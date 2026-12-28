@@ -15,6 +15,7 @@ export default function Login() {
 
   const rawNext = params.get('next')
   const welcome = params.get('welcome') === '1'
+  const ssoError = params.get('sso_error')
   const shouldRedirect = Boolean(rawNext) || welcome
   const dest = safeReturnPath(rawNext, isAdmin ? '/admin' : '/account')
 
@@ -38,6 +39,11 @@ export default function Login() {
               hideTitle
               note="Continue with your Google account. Your cart stays safely saved."
               returnTo={rawNext ?? undefined}
+              initialError={
+                ssoError
+                  ? 'Google sign-in could not be completed. Confirm Google OAuth is enabled with a Client ID & Secret in your Clerk Production Dashboard and try again.'
+                  : undefined
+              }
             />
           ) : (
             <div className="grid gap-4">

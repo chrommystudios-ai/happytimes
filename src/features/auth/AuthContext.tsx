@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
-import { useAuth as useClerkAuth, useClerk, useSession, useUser } from '@clerk/react'
+import { ClerkFailed, ClerkLoaded, useAuth as useClerkAuth, useClerk, useSession, useUser } from '@clerk/react'
 import { isClerkConfigured } from '../../lib/env'
 import { setSupabaseTokenGetter, supabase } from '../../lib/supabase'
 import { clearPendingPhotos } from '../cart/photoStore'
@@ -20,6 +20,8 @@ export interface UserProfile {
 interface AuthValue {
   user: AppUser | null
   loading: boolean
+  clerkReady: boolean
+  clerkError: boolean
   profile: UserProfile | null
   profileLoading: boolean
   isAdmin: boolean
@@ -36,18 +38,30 @@ interface AuthValue {
 
 const AuthContext = createContext<AuthValue | null>(null)
 
+function SignalEffect({ onFire }: { onFire: () => void }) {
+  useEffect(() => {
+    onFire()
+  }, [onFire])
+  return null
+}
+
 function ClerkAuthBridge({ children }: { children: ReactNode }) {
   const { isLoaded, isSignedIn, userId, getToken } = useClerkAuth()
   const { user: clerkUser } = useUser()
   const { session } = useSession()
   const clerk = useClerk()
 
+  const [clerkReady, setClerkReady] = useState(false)
+  const [clerkError, setClerkError] = useState(false)
   const [profileState, setProfileState] = useState<{ uid: string; profile: UserProfile | null }>({
     uid: '',
     profile: null,
   })
   const [loginOpen, setLoginOpen] = useState(false)
   const [loginReturnTo, setLoginReturnTo] = useState('')
+
+  const handleReady = useCallback(() => setClerkReady(true), [])
+  const handleFailed = useCallback(() => setClerkError(true), [])
 
   // Wire Clerk session JWT into both REST and Realtime clients, and re-sync when tab returns from idle
   useEffect(() => {
@@ -185,7 +199,9 @@ function ClerkAuthBridge({ children }: { children: ReactNode }) {
     <AuthContext.Provider
       value={{
         user,
-        loading: !isLoaded,
+        loading: !isLoaded && !clerkError,
+        clerkReady,
+        clerkError,
         profile,
         profileLoading,
         isAdmin,
@@ -200,6 +216,12 @@ function ClerkAuthBridge({ children }: { children: ReactNode }) {
         signOut,
       }}
     >
+      <ClerkLoaded>
+        <SignalEffect onFire={handleReady} />
+      </ClerkLoaded>
+      <ClerkFailed>
+        <SignalEffect onFire={handleFailed} />
+      </ClerkFailed>
       {children}
     </AuthContext.Provider>
   )
@@ -215,6 +237,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         value={{
           user: null,
           loading: false,
+          clerkReady: false,
+          clerkError: false,
           profile: null,
           profileLoading: false,
           isAdmin: false,
