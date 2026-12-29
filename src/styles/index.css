@@ -5,7 +5,13 @@
 @layer base {
   html,
   body {
-    overflow-x: hidden;
+    overflow-x: clip;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  html::-webkit-scrollbar,
+  body::-webkit-scrollbar {
+    display: none;
   }
   body {
     @apply bg-pink font-sans text-ink antialiased;
@@ -19,22 +25,22 @@
     outline: 3px solid #b83249;
     outline-offset: 2px;
   }
-  * {
+  *:not(html):not(body) {
     scrollbar-width: thin;
     scrollbar-color: rgba(184, 50, 73, 0.35) transparent;
   }
-  *::-webkit-scrollbar {
+  *:not(html):not(body)::-webkit-scrollbar {
     width: 6px;
     height: 6px;
   }
-  *::-webkit-scrollbar-track {
+  *:not(html):not(body)::-webkit-scrollbar-track {
     background: transparent;
   }
-  *::-webkit-scrollbar-thumb {
+  *:not(html):not(body)::-webkit-scrollbar-thumb {
     background: rgba(184, 50, 73, 0.3);
     border-radius: 9999px;
   }
-  *::-webkit-scrollbar-thumb:hover {
+  *:not(html):not(body)::-webkit-scrollbar-thumb:hover {
     background: rgba(184, 50, 73, 0.55);
   }
 }

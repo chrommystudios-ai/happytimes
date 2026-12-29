@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Printer, X } from 'lucide-react'
@@ -22,13 +22,14 @@ import {
   type OrderStatusHistoryRecord,
 } from '../features/order/orderTypes'
 import StatusTimeline from '../features/order/StatusTimeline'
-import { siteConfig } from '../lib/siteConfig'
+import { useBusinessDetails } from '../lib/siteConfig'
 import { supabase } from '../lib/supabase'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export default function Track() {
   const { id } = useParams<{ id: string }>()
+  const business = useBusinessDetails()
   const { user, loading: authLoading } = useAuth()
   const { add } = useCart()
   const menu = useMenu()
@@ -44,14 +45,22 @@ export default function Track() {
   const [cancelling, setCancelling] = useState(false)
   const [actionMsg, setActionMsg] = useState('')
   const [showReceipt, setShowReceipt] = useState(false)
+  const receiptCloseRef = useRef<HTMLButtonElement>(null)
+  const receiptTriggerRef = useRef<HTMLButtonElement | null>(null)
 
   useEffect(() => {
     if (!showReceipt) return
+    receiptTriggerRef.current = document.activeElement as HTMLButtonElement | null
+    const focusTimer = window.setTimeout(() => receiptCloseRef.current?.focus(), 25)
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setShowReceipt(false)
     }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    return () => {
+      window.clearTimeout(focusTimer)
+      window.removeEventListener('keydown', onKey)
+      receiptTriggerRef.current?.focus()
+    }
   }, [showReceipt])
 
   const reqKey = supabase && user && id ? `${user.id}:${id}` : ''
@@ -232,10 +241,10 @@ export default function Track() {
                     </Button>
                   </div>
                 )}
-                {siteConfig.whatsapp ? (
+                {business.whatsapp ? (
                   <a
-                    href={`https://wa.me/${siteConfig.whatsapp.replace(/\D/g, '')}?text=${encodeURIComponent(
-                      `Hi Happy Times, I have a question about order ${order.order_number}.`,
+                    href={`https://wa.me/${business.whatsapp.replace(/\D/g, '')}?text=${encodeURIComponent(
+                      `Hi ${business.name}, I have a question about order ${order.order_number}.`,
                     )}`}
                     target="_blank"
                     rel="noreferrer"
@@ -243,9 +252,9 @@ export default function Track() {
                   >
                     WhatsApp help
                   </a>
-                ) : siteConfig.phone ? (
+                ) : business.phone ? (
                   <a
-                    href={`tel:${siteConfig.phone.replace(/\s+/g, '')}`}
+                    href={`tel:${business.phone.replace(/\s+/g, '')}`}
                     className="inline-flex min-h-[44px] items-center justify-center rounded-full border-2 border-berry bg-transparent px-6 py-2 font-bold text-berry transition hover:-translate-y-0.5 hover:bg-pink"
                   >
                     Call bakery
@@ -364,6 +373,7 @@ export default function Track() {
                     className="relative z-10 w-full max-w-[360px]"
                   >
                     <button
+                      ref={receiptCloseRef}
                       type="button"
                       onClick={() => setShowReceipt(false)}
                       aria-label="Close receipt popup"
@@ -372,8 +382,8 @@ export default function Track() {
                       <X size={16} aria-hidden="true" />
                     </button>
                     <ReceiptPrinter
-                      store="Happy Times"
-                      address="Fresh Cakes & Brownies · COD"
+                      store={business.name}
+                      address={[business.phone, 'Coimbatore · COD'].filter(Boolean).join(' · ')}
                       orderNumber={order.order_number}
                       slotLabel={formatSlot(order.time_slot)}
                       date={formatDisplayDate(order.delivery_date)}

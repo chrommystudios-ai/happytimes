@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { motion } from 'framer-motion'
-import { CalendarOff, Check, Clock, MapPin, Plus, Sliders, Trash2, X } from 'lucide-react'
+import { Building2, CalendarOff, Check, Clock, MapPin, Plus, Sliders, Trash2, X } from 'lucide-react'
 import Button from '../../components/ui/Button'
 import Card from '../../components/ui/Card'
 import DatePicker from '../../components/ui/DatePicker'
 import { ListPageSkeleton } from '../../components/ui/Skeleton'
 import { formatDisplayDate, istDate } from '../../features/checkout/dates'
 import { readCache, writeCache } from '../../lib/cache'
+import { publishBusinessDetails, siteConfig } from '../../lib/siteConfig'
 import { supabase } from '../../lib/supabase'
 
 interface BlockedRow {
@@ -23,6 +24,13 @@ type SettingsCache = {
   pincodes: string
   stdHours: string
   customHours: string
+  businessName: string
+  businessAddress: string
+  contactEmail: string
+  contactPhone: string
+  whatsapp: string
+  fssaiNumber: string
+  supportHours: string
   blocked: BlockedRow[]
 }
 
@@ -35,6 +43,14 @@ export default function AdminSettings() {
   const [pincodes, setPincodes] = useState(() => cached?.pincodes ?? '')
   const [stdHours, setStdHours] = useState(() => cached?.stdHours ?? '48')
   const [customHours, setCustomHours] = useState(() => cached?.customHours ?? '72')
+
+  const [businessName, setBusinessName] = useState(() => cached?.businessName ?? siteConfig.name)
+  const [businessAddress, setBusinessAddress] = useState(() => cached?.businessAddress ?? siteConfig.address)
+  const [contactEmail, setContactEmail] = useState(() => cached?.contactEmail ?? siteConfig.email)
+  const [contactPhone, setContactPhone] = useState(() => cached?.contactPhone ?? siteConfig.phone)
+  const [whatsapp, setWhatsapp] = useState(() => cached?.whatsapp ?? siteConfig.whatsapp)
+  const [fssaiNumber, setFssaiNumber] = useState(() => cached?.fssaiNumber ?? siteConfig.fssai)
+  const [supportHours, setSupportHours] = useState(() => cached?.supportHours ?? siteConfig.hours)
 
   const [blocked, setBlocked] = useState<BlockedRow[]>(() => cached?.blocked ?? [])
   const [blockDate, setBlockDate] = useState('')
@@ -58,18 +74,33 @@ export default function AdminSettings() {
       if (!alive) return
       const nextBlocked = (b ?? []) as BlockedRow[]
       if (s) {
+        const sRow = s as Record<string, unknown>
         const nextCap = String(s.daily_capacity)
         const nextFee = String(s.delivery_fee)
         const nextEgg = String(s.eggless_surcharge)
         const nextPins = (s.serviceable_pincodes ?? []).join(', ')
         const nextStd = String(s.standard_lead_hours)
         const nextCst = String(s.custom_lead_hours)
+        const nextBName = typeof sRow.business_name === 'string' && sRow.business_name ? sRow.business_name : siteConfig.name
+        const nextBAddr = typeof sRow.business_address === 'string' ? sRow.business_address : siteConfig.address
+        const nextBEmail = typeof sRow.contact_email === 'string' ? sRow.contact_email : siteConfig.email
+        const nextBPhone = typeof sRow.contact_phone === 'string' ? sRow.contact_phone : siteConfig.phone
+        const nextBWa = typeof sRow.whatsapp === 'string' ? sRow.whatsapp : siteConfig.whatsapp
+        const nextBFssai = typeof sRow.fssai_number === 'string' ? sRow.fssai_number : siteConfig.fssai
+        const nextBHours = typeof sRow.support_hours === 'string' && sRow.support_hours ? sRow.support_hours : siteConfig.hours
         setCapacity(nextCap)
         setDeliveryFee(nextFee)
         setEggless(nextEgg)
         setPincodes(nextPins)
         setStdHours(nextStd)
         setCustomHours(nextCst)
+        setBusinessName(nextBName)
+        setBusinessAddress(nextBAddr)
+        setContactEmail(nextBEmail)
+        setContactPhone(nextBPhone)
+        setWhatsapp(nextBWa)
+        setFssaiNumber(nextBFssai)
+        setSupportHours(nextBHours)
         writeCache('admin:settings', {
           capacity: nextCap,
           deliveryFee: nextFee,
@@ -77,6 +108,13 @@ export default function AdminSettings() {
           pincodes: nextPins,
           stdHours: nextStd,
           customHours: nextCst,
+          businessName: nextBName,
+          businessAddress: nextBAddr,
+          contactEmail: nextBEmail,
+          contactPhone: nextBPhone,
+          whatsapp: nextBWa,
+          fssaiNumber: nextBFssai,
+          supportHours: nextBHours,
           blocked: nextBlocked,
         })
       }
@@ -117,19 +155,51 @@ export default function AdminSettings() {
 
     setSaving(true)
     setMsg('')
+    const corePayload = {
+      daily_capacity: cap,
+      delivery_fee: fee,
+      eggless_surcharge: egg,
+      serviceable_pincodes: parsedPincodes,
+      standard_lead_hours: std,
+      custom_lead_hours: cst,
+    }
     const { error } = await supabase
       .from('settings')
       .update({
-        daily_capacity: cap,
-        delivery_fee: fee,
-        eggless_surcharge: egg,
-        serviceable_pincodes: parsedPincodes,
-        standard_lead_hours: std,
-        custom_lead_hours: cst,
+        ...corePayload,
+        business_name: businessName.trim() || 'Happy Times Bakes',
+        business_address: businessAddress.trim(),
+        contact_email: contactEmail.trim(),
+        contact_phone: contactPhone.trim(),
+        whatsapp: whatsapp.trim(),
+        fssai_number: fssaiNumber.trim(),
+        support_hours: supportHours.trim() || 'Daily, 9:00 AM – 8:00 PM IST',
       })
       .eq('id', 1)
+
+    if (error && /column .* does not exist/i.test(error.message)) {
+      const fallback = await supabase.from('settings').update(corePayload).eq('id', 1)
+      setSaving(false)
+      setMsg(
+        fallback.error?.message ??
+          'Store pricing saved. Run migration 000015 on Supabase to persist public business details.',
+      )
+      return
+    }
+
     setSaving(false)
-    setMsg(error?.message ?? 'Store settings saved.')
+    if (!error) {
+      publishBusinessDetails({
+        name: businessName.trim() || 'Happy Times Bakes',
+        address: businessAddress.trim(),
+        email: contactEmail.trim(),
+        phone: contactPhone.trim(),
+        whatsapp: whatsapp.trim(),
+        fssai: fssaiNumber.trim(),
+        hours: supportHours.trim() || 'Daily, 9:00 AM – 8:00 PM IST',
+      })
+    }
+    setMsg(error?.message ?? 'Store & business settings saved.')
   }
 
   async function addBlockedDate(e: FormEvent) {
@@ -285,6 +355,45 @@ export default function AdminSettings() {
                 value={pincodes}
                 onChange={(e) => setPincodes(e.target.value)}
               />
+            </label>
+          </Card>
+
+          <Card className="grid gap-4">
+            <div className="flex items-center gap-2 border-b border-ink/10 pb-3">
+              <Building2 size={16} className="text-berry" aria-hidden="true" />
+              <h2 className="text-lg font-black text-coral">Business &amp; contact details</h2>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="grid gap-1 text-xs font-bold text-ink/80">
+                Bakery / Trading name
+                <input className={input} value={businessName} onChange={(e) => setBusinessName(e.target.value)} />
+              </label>
+              <label className="grid gap-1 text-xs font-bold text-ink/80">
+                Support hours
+                <input className={input} value={supportHours} onChange={(e) => setSupportHours(e.target.value)} />
+              </label>
+              <label className="grid gap-1 text-xs font-bold text-ink/80">
+                Public support email
+                <input type="email" className={input} value={contactEmail} onChange={(e) => setContactEmail(e.target.value)} placeholder="orders@yourbakery.com" />
+              </label>
+              <label className="grid gap-1 text-xs font-bold text-ink/80">
+                Phone number
+                <input type="tel" className={input} value={contactPhone} onChange={(e) => setContactPhone(e.target.value)} placeholder="+91 98765 43210" />
+              </label>
+              <label className="grid gap-1 text-xs font-bold text-ink/80">
+                WhatsApp number
+                <input type="tel" className={input} value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} placeholder="+91 98765 43210" />
+              </label>
+              <label className="grid gap-1 text-xs font-bold text-ink/80">
+                FSSAI license number
+                <input className={input} value={fssaiNumber} onChange={(e) => setFssaiNumber(e.target.value)} placeholder="Optional" />
+              </label>
+            </div>
+
+            <label className="grid gap-1 text-xs font-bold text-ink/80">
+              Kitchen / Service address
+              <input className={input} value={businessAddress} onChange={(e) => setBusinessAddress(e.target.value)} placeholder="City / Area" />
             </label>
 
             <div>

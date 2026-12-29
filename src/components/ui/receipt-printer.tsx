@@ -317,8 +317,8 @@ export function ReceiptPrinter({
     ctx.fillText(store, w / 2, 42)
 
     ctx.fillStyle = '#555555'
-    ctx.font = '12px sans-serif'
-    ctx.fillText(address, w / 2, 62)
+    ctx.font = '11px sans-serif'
+    ctx.fillText(address.slice(0, 56), w / 2, 62)
 
     let py = 86
     const drawRule = () => {

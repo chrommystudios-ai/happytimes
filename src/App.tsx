@@ -24,9 +24,11 @@ const SignUpPage = lazy(() => import('./pages/SignUp'))
 const AuthCallback = lazy(() => import('./pages/AuthCallback'))
 const About = lazy(() => import('./pages/About'))
 const Contact = lazy(() => import('./pages/Contact'))
+const CookiePolicy = lazy(() => import('./pages/CookiePolicy'))
 const Privacy = lazy(() => import('./pages/Privacy'))
 const Terms = lazy(() => import('./pages/Terms'))
 const RefundPolicy = lazy(() => import('./pages/RefundPolicy'))
+const Unsubscribe = lazy(() => import('./pages/Unsubscribe'))
 const Checkout = lazy(() => import('./pages/Checkout'))
 const Confirmed = lazy(() => import('./pages/Confirmed'))
 const Track = lazy(() => import('./pages/Track'))
@@ -62,6 +64,9 @@ export default function App() {
           <Route path="privacy" element={<Privacy />} />
           <Route path="terms" element={<Terms />} />
           <Route path="refund-policy" element={<RefundPolicy />} />
+          <Route path="cookies" element={<CookiePolicy />} />
+          <Route path="cookie-policy" element={<Navigate to="/cookies" replace />} />
+          <Route path="unsubscribe" element={<Unsubscribe />} />
 
           {/* Signed in */}
           <Route path="checkout" element={<RequireAuth><Checkout /></RequireAuth>} />

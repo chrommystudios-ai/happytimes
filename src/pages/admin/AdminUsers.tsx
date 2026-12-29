@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { motion } from 'framer-motion'
-import { Search, Shield, ShieldCheck, X } from 'lucide-react'
+import { Check, Search, Shield, ShieldAlert, ShieldCheck, X } from 'lucide-react'
 import Card from '../../components/ui/Card'
 import { ListPageSkeleton } from '../../components/ui/Skeleton'
 import { useAuth } from '../../features/auth/AuthContext'
@@ -9,6 +9,16 @@ import { formatDateTimeIST } from '../../features/order/orderTypes'
 import { readCache, writeCache } from '../../lib/cache'
 import { supabase } from '../../lib/supabase'
 import type { AdminUserRow } from './AdminDashboard'
+
+interface DeletionRequestAdminRow {
+  id: string
+  user_id: string
+  user_email: string
+  reason: string | null
+  status: 'pending' | 'completed' | 'cancelled'
+  created_at: string
+  resolved_at: string | null
+}
 
 const EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1]
 const ROLES = [
@@ -34,17 +44,25 @@ export default function AdminUsers() {
   const [roleFilter, setRoleFilter] = useState<'all' | 'customer' | 'admin'>('all')
   const [busyId, setBusyId] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
+  const [deletions, setDeletions] = useState<DeletionRequestAdminRow[]>([])
+  const [busyDelId, setBusyDelId] = useState<string | null>(null)
 
   useEffect(() => {
     if (!supabase) return
     let alive = true
-    void supabase.rpc('admin_list_users').then(({ data, error: err }) => {
+    void Promise.all([
+      supabase.rpc('admin_list_users'),
+      supabase.from('data_deletion_requests').select('*').order('created_at', { ascending: false }),
+    ]).then(([uRes, dRes]) => {
       if (!alive) return
-      if (err) setError(err.message)
+      if (uRes.error) setError(uRes.error.message)
       else {
-        const list = (data ?? []) as AdminUserRow[]
+        const list = (uRes.data ?? []) as AdminUserRow[]
         setUsers(list)
         writeCache('admin:users', list)
+      }
+      if (!dRes.error && Array.isArray(dRes.data)) {
+        setDeletions(dRes.data as DeletionRequestAdminRow[])
       }
       setLoading(false)
     })
@@ -89,6 +107,31 @@ export default function AdminUsers() {
     }
     setUsers((prev) => prev.map((row) => (row.id === u.id ? { ...row, role: nextRole } : row)))
     setNotice(`Updated ${u.email} to ${nextRole}.`)
+  }
+
+  async function completeDeletion(reqRow: DeletionRequestAdminRow) {
+    if (!supabase || busyDelId) return
+    setBusyDelId(reqRow.id)
+    setNotice('')
+    const { data, error: err } = await supabase.rpc('admin_complete_data_deletion', {
+      p_request_id: reqRow.id,
+    })
+    setBusyDelId(null)
+    if (err) {
+      setNotice(err.message)
+      return
+    }
+    if (data) {
+      setDeletions((prev) => prev.map((r) => (r.id === reqRow.id ? (data as DeletionRequestAdminRow) : r)))
+      setUsers((prev) =>
+        prev.map((u) =>
+          u.id === reqRow.user_id
+            ? { ...u, full_name: 'Deleted customer', phone: null, email: `deleted-${u.id.slice(0, 8)}@deleted.invalid`, role: 'customer' }
+            : u,
+        ),
+      )
+      setNotice(`Completed erasure & PII anonymization for ${reqRow.user_email || reqRow.user_id}.`)
+    }
   }
 
   if (loading) return <ListPageSkeleton tiles={3} rows={5} />
@@ -211,7 +254,7 @@ export default function AdminUsers() {
                         {u.email}
                         {u.phone ? ` · ${u.phone}` : ' · No phone'}
                       </p>
-                      <p className="mt-0.5 text-[11px] text-ink/60">
+                      <p className="mt-0.5 text-[11px] text-ink/75">
                         Joined {formatDateTimeIST(u.created_at)} · {u.order_count} order{u.order_count === 1 ? '' : 's'} ·{' '}
                         <strong className="text-berry">{inr(Number(u.total_spent))}</strong>
                       </p>
@@ -237,6 +280,58 @@ export default function AdminUsers() {
           </ul>
         )}
       </Card>
+
+      {deletions.length > 0 && (
+        <Card className="grid gap-3">
+          <div className="flex items-center justify-between gap-2 border-b border-ink/10 pb-3">
+            <h2 className="flex items-center gap-2 text-lg font-black text-coral">
+              <ShieldAlert size={18} className="text-berry" aria-hidden="true" />
+              Data deletion requests ({deletions.filter((d) => d.status === 'pending').length} pending)
+            </h2>
+          </div>
+
+          <ul className="divide-y divide-ink/10">
+            {deletions.map((reqRow) => (
+              <li
+                key={reqRow.id}
+                className="flex flex-col gap-3 py-3 text-sm sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-bold text-ink">{reqRow.user_email || reqRow.user_id}</span>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                        reqRow.status === 'completed'
+                          ? 'bg-[#DFF2E6] text-[#1D6B4A]'
+                          : 'bg-[#FBEED3] text-[#85580A]'
+                      }`}
+                    >
+                      {reqRow.status}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-xs text-ink/75">
+                    Requested {formatDateTimeIST(reqRow.created_at)}
+                    {reqRow.reason ? ` · Reason: ${reqRow.reason}` : ''}
+                    {reqRow.resolved_at ? ` · Completed ${formatDateTimeIST(reqRow.resolved_at)}` : ''}
+                  </p>
+                </div>
+
+                {reqRow.status === 'pending' && (
+                  <button
+                    type="button"
+                    disabled={busyDelId === reqRow.id}
+                    onClick={() => void completeDeletion(reqRow)}
+                    className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 self-start whitespace-nowrap rounded-full bg-berry px-4 text-xs font-bold text-white shadow-sm transition hover:opacity-95 disabled:opacity-50 sm:self-center"
+                  >
+                    <Check size={13} aria-hidden="true" />
+                    {busyDelId === reqRow.id ? 'Anonymizing…' : 'Complete erasure & anonymize'}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
     </div>
   )
 }

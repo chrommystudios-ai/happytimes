@@ -6,8 +6,10 @@ import { useAuth } from '../features/auth/AuthContext'
 import LoginModal from '../features/auth/LoginModal'
 import { useCart } from '../features/cart/CartContext'
 import { weightLabel } from '../features/menu/pricing'
-import { siteConfig } from '../lib/siteConfig'
+import { openCookiePreferences } from '../lib/consent'
 import { prefetchRoute } from '../lib/prefetch'
+import { useBusinessDetails } from '../lib/siteConfig'
+import CookieConsent from './CookieConsent'
 import OfflineBanner from './OfflineBanner'
 import ScallopEdge from './ui/ScallopEdge'
 import { PageSkeleton } from './ui/Skeleton'
@@ -25,8 +27,10 @@ const navPillTransition = { type: 'spring' as const, stiffness: 450, damping: 35
 export default function Layout() {
   const { count, lastAdded, dismissAdded } = useCart()
   const { user, profile, isAdmin, openLogin, signOut } = useAuth()
+  const business = useBusinessDetails()
   const [menuOpen, setMenuOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
+  const menuButtonRef = useRef<HTMLButtonElement>(null)
   const nav = useNavigate()
   const loc = useLocation()
   const [navHiddenState, setNavHiddenState] = useState({ hidden: false, path: loc.pathname })
@@ -70,7 +74,10 @@ export default function Layout() {
   useEffect(() => {
     if (!menuOpen) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMenuOpen(false)
+      if (e.key === 'Escape') {
+        setMenuOpen(false)
+        menuButtonRef.current?.focus()
+      }
     }
     const onClick = (e: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false)
@@ -91,7 +98,7 @@ export default function Layout() {
 
   return (
     <MotionConfig reducedMotion="user">
-    <div className="flex min-h-screen flex-col overflow-x-hidden">
+    <div className="flex min-h-screen flex-col overflow-x-clip">
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded-full focus:bg-berry focus:px-4 focus:py-2 focus:text-white"
@@ -103,7 +110,7 @@ export default function Layout() {
 
       <header className="sticky top-0 z-40">
         <div className="bg-cream">
-          <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-2">
+          <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-2.5">
             <Link to="/" className="flex shrink-0 items-center gap-2" aria-label="Happy Times home">
               <LogoIcon />
               <Wordmark />
@@ -148,7 +155,7 @@ export default function Layout() {
                 <button
                   type="button"
                   onClick={() => openLogin(loc.pathname === '/' || loc.pathname === '/login' ? undefined : loc.pathname)}
-                  className="inline-flex min-h-[40px] items-center rounded-full bg-berry px-4 text-sm font-bold text-white shadow-soft hover:opacity-95"
+                  className="inline-flex min-h-[40px] items-center rounded-full bg-berry px-4 text-sm font-bold text-white shadow-sm hover:opacity-95"
                 >
                   Login
                 </button>
@@ -158,10 +165,10 @@ export default function Layout() {
                     <NavLink
                       to="/admin"
                       className={({ isActive }) =>
-                        `inline-flex min-h-[38px] items-center rounded-full px-3 text-xs font-bold sm:px-4 sm:text-sm ${
+                        `inline-flex min-h-[38px] items-center rounded-full px-3 text-xs font-bold shadow-sm sm:px-4 sm:text-sm ${
                           isActive
-                            ? 'bg-coral text-white shadow-soft'
-                            : 'bg-berry text-white shadow-soft hover:opacity-95'
+                            ? 'bg-coral text-white'
+                            : 'bg-berry text-white hover:opacity-95'
                         }`
                       }
                     >
@@ -171,6 +178,7 @@ export default function Layout() {
                   )}
                   <div ref={menuRef} className="relative">
                     <button
+                      ref={menuButtonRef}
                       type="button"
                       aria-expanded={menuOpen}
                       aria-haspopup="menu"
@@ -212,7 +220,7 @@ export default function Layout() {
                             <div className="min-w-0">
                               <p className="truncate text-sm font-black text-ink">{displayName}</p>
                               {user.email && (
-                                <p className="truncate text-[11px] text-ink/65">{user.email}</p>
+                                <p className="truncate text-[11px] text-ink/75">{user.email}</p>
                               )}
                             </div>
                           </div>
@@ -275,7 +283,7 @@ export default function Layout() {
         <ScallopEdge />
       </header>
 
-      <main id="main" className="stripes flex w-full min-w-0 flex-1 flex-col">
+      <main id="main" tabIndex={-1} className="stripes flex w-full min-w-0 flex-1 flex-col focus:outline-none">
         <Suspense fallback={<PageSkeleton />}>
           <motion.div
             key={loc.pathname}
@@ -298,20 +306,26 @@ export default function Layout() {
           <nav aria-label="Footer" className="mt-4 flex flex-wrap justify-center gap-x-5 gap-y-2 text-xs font-bold text-berry">
             <Link to="/about" className="hover:underline">About</Link>
             <Link to="/contact" className="hover:underline">Contact</Link>
-            <Link to="/privacy" className="hover:underline">Privacy</Link>
+            <Link to="/privacy" className="hover:underline">Privacy Policy</Link>
             <Link to="/terms" className="hover:underline">Terms</Link>
             <Link to="/refund-policy" className="hover:underline">Refund Policy</Link>
+            <Link to="/cookies" className="hover:underline">Cookie Policy</Link>
+            <button type="button" onClick={openCookiePreferences} className="hover:underline">
+              Cookie settings
+            </button>
           </nav>
 
-          {(siteConfig.phone || siteConfig.email || siteConfig.address) && (
+          {(business.phone || business.email || business.address) && (
             <p className="mt-3 text-xs text-ink/80">
-              {[siteConfig.address, siteConfig.phone, siteConfig.email].filter(Boolean).join(' · ')}
+              {[business.address, business.phone, business.email].filter(Boolean).join(' · ')}
             </p>
           )}
-          {siteConfig.fssai && (
-            <p className="mt-1 text-xs text-ink/80">FSSAI No: {siteConfig.fssai}</p>
+          {business.fssai && (
+            <p className="mt-1 text-xs text-ink/80">FSSAI No: {business.fssai}</p>
           )}
-          <p className="mt-2 text-xs text-ink/70">Cash on Delivery · Prices in ₹ (INR)</p>
+          <p className="mt-2 text-xs text-ink/80">
+            {business.name} · {business.hours} · Cash on Delivery · Prices in ₹ (INR)
+          </p>
         </div>
       </footer>
 
@@ -385,6 +399,7 @@ export default function Layout() {
         </AnimatePresence>
       </div>
 
+      <CookieConsent />
       <LoginModal />
     </div>
     </MotionConfig>

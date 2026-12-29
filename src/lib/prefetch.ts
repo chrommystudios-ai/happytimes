@@ -13,7 +13,6 @@ const ROUTE_LOADERS: Record<string, () => Promise<unknown>> = {
   '/cart': loadCart,
   '/account/orders': loadOrders,
   '/account': loadAccount,
-  '/admin': loadAdmin,
 }
 
 const prefetched = new Set<string>()

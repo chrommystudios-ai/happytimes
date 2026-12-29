@@ -357,7 +357,7 @@ export default function AdminOrders() {
                               <a href={photoUrl} target="_blank" rel="noreferrer">
                                 <img
                                   src={photoUrl}
-                                  alt="Customer reference"
+                                  alt={`Reference photo for ${item.product_name}`}
                                   className="max-h-40 rounded-lg border border-ink/15 object-contain"
                                 />
                               </a>

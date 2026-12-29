@@ -7,8 +7,8 @@ export default {
         cream: '#F6F3EE',
         pink: '#FFD4CE',
         stripe: '#FECCC5',
-        coral: '#F26673',
-        berry: '#B83249',
+        coral: '#C83249',
+        berry: '#AD2A41',
         ink: '#333333',
       },
       fontFamily: {

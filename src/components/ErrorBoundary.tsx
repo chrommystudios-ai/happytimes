@@ -11,11 +11,16 @@ export default class ErrorBoundary extends Component<{ children: ReactNode }, St
   state: State = { hasError: false, message: '' }
 
   static getDerivedStateFromError(error: Error): State {
-    return { hasError: true, message: error.message }
+    return {
+      hasError: true,
+      message: import.meta.env.DEV ? error.message : '',
+    }
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    console.error('Uncaught app error:', error, info.componentStack)
+    if (import.meta.env.DEV) {
+      console.error('Uncaught app error:', error, info.componentStack)
+    }
   }
 
   render() {

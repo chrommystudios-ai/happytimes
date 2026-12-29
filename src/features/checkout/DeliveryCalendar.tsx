@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 
 interface Props {
   value: string
@@ -20,6 +20,7 @@ export default function DeliveryCalendar({ value, onChange, minDate, maxDate, un
   const [minY, minM] = ymOf(minDate)
   const [maxY, maxM] = ymOf(maxDate)
   const [cursor, setCursor] = useState<[number, number]>(() => (value ? ymOf(value) : [minY, minM]))
+  const dayRefs = useRef<(HTMLButtonElement | null)[]>([])
 
   const [year, month] = cursor
   const canPrev = year > minY || (year === minY && month > minM)
@@ -47,6 +48,32 @@ export default function DeliveryCalendar({ value, onChange, minDate, maxDate, un
     setCursor([dt.getUTCFullYear(), dt.getUTCMonth()])
   }
 
+  function handleDayKey(idx: number) {
+    return (e: ReactKeyboardEvent<HTMLButtonElement>) => {
+      const delta =
+        e.key === 'ArrowRight'
+          ? 1
+          : e.key === 'ArrowLeft'
+            ? -1
+            : e.key === 'ArrowDown'
+              ? 7
+              : e.key === 'ArrowUp'
+                ? -7
+                : 0
+      if (!delta) return
+      e.preventDefault()
+      let ptr = idx + delta
+      while (ptr >= 0 && ptr < cells.length) {
+        const c = cells[ptr]
+        if (c && !c.disabled) {
+          dayRefs.current[ptr]?.focus()
+          return
+        }
+        ptr += delta > 0 ? 1 : -1
+      }
+    }
+  }
+
   return (
     <div className="rounded-xl border border-ink/25 bg-white p-3">
       <div className="mb-2 flex items-center justify-between">
@@ -55,7 +82,7 @@ export default function DeliveryCalendar({ value, onChange, minDate, maxDate, un
           onClick={() => stepMonth(-1)}
           disabled={!canPrev}
           aria-label="Previous month"
-          className="min-h-[36px] min-w-[36px] rounded-full px-2 font-bold text-berry hover:bg-pink disabled:opacity-30"
+          className="min-h-[36px] min-w-[36px] rounded-full px-2 font-bold text-berry hover:bg-pink disabled:opacity-35"
         >
           ‹
         </button>
@@ -67,33 +94,37 @@ export default function DeliveryCalendar({ value, onChange, minDate, maxDate, un
           onClick={() => stepMonth(1)}
           disabled={!canNext}
           aria-label="Next month"
-          className="min-h-[36px] min-w-[36px] rounded-full px-2 font-bold text-berry hover:bg-pink disabled:opacity-30"
+          className="min-h-[36px] min-w-[36px] rounded-full px-2 font-bold text-berry hover:bg-pink disabled:opacity-35"
         >
           ›
         </button>
       </div>
 
-      <div className="grid grid-cols-7 gap-1 text-center text-xs font-bold text-ink/60">
+      <div className="grid grid-cols-7 gap-1 text-center text-xs font-bold text-ink/75">
         {WEEKDAYS.map((w) => (
           <div key={w} className="py-1">{w}</div>
         ))}
       </div>
 
-      <div className="grid grid-cols-7 gap-1">
+      <div className="grid grid-cols-7 gap-1" role="grid" aria-label={`${MONTHS[month]} ${year}`}>
         {cells.map((c, idx) =>
           c ? (
             <button
               key={c.iso}
+              ref={(el) => {
+                dayRefs.current[idx] = el
+              }}
               type="button"
               disabled={c.disabled}
               aria-pressed={value === c.iso}
               aria-label={`${c.iso}, ${c.reason}`}
               onClick={() => onChange(c.iso)}
+              onKeyDown={handleDayKey(idx)}
               className={`min-h-[38px] rounded-lg text-sm font-bold transition ${
                 value === c.iso
                   ? 'bg-berry text-white'
                   : c.disabled
-                    ? 'cursor-not-allowed text-ink/30 line-through'
+                    ? 'cursor-not-allowed text-ink/35 line-through'
                     : 'hover:bg-pink text-ink'
               }`}
             >

@@ -7,13 +7,13 @@ import Card from '../components/ui/Card'
 import SectionTitle from '../components/ui/SectionTitle'
 import StripedSection from '../components/ui/StripedSection'
 import { useCart } from '../features/cart/CartContext'
-import { inr } from '../features/menu/pricing'
+import { inr, weightLabel } from '../features/menu/pricing'
 import { useMenu } from '../features/menu/useMenu'
 
 const EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1]
 
 export default function Menu() {
-  const { categories, products } = useMenu()
+  const { categories, products, settings } = useMenu()
   const { add, count } = useCart()
   const [q, setQ] = useState('')
   const [cat, setCat] = useState('all')
@@ -61,7 +61,7 @@ export default function Menu() {
               type="search"
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="Search cakes and brownies…"
+              placeholder="Search cakes, brownies, and cupcakes…"
               className="min-h-[46px] w-full rounded-full border border-berry/15 bg-cream pl-11 pr-5 text-sm shadow-soft focus:border-berry focus:outline-none"
             />
           </label>
@@ -108,8 +108,11 @@ export default function Menu() {
                 className="w-full min-w-0 overflow-hidden rounded-[24px] border border-berry/10 bg-cream p-3.5 shadow-soft sm:p-5"
                 aria-labelledby={`h-${c.slug}`}
               >
-                <div className="flex items-center justify-between gap-2 border-b border-ink/10 pb-3">
-                  <h2 id={`h-${c.slug}`} className="min-w-0 truncate font-script text-2xl text-coral sm:text-3xl">
+                <div className="flex items-center justify-between gap-2 border-b border-ink/10 pb-3 pt-0.5">
+                  <h2
+                    id={`h-${c.slug}`}
+                    className="min-w-0 pt-1.5 font-script text-2xl leading-[1.45] text-coral sm:text-3xl sm:leading-[1.45]"
+                  >
                     {c.name}
                   </h2>
                   <span className="shrink-0 rounded-full bg-pink/70 px-3 py-0.5 text-xs font-bold text-berry">
@@ -117,10 +120,10 @@ export default function Menu() {
                   </span>
                 </div>
 
-                <div className="mt-3 flex items-center gap-1.5 px-1 pb-1.5 text-[11px] font-black uppercase tracking-wider text-ink/55 sm:gap-2 sm:px-2">
+                <div className="mt-3 flex items-center gap-1.5 px-1 pb-1.5 text-[11px] font-black uppercase tracking-wider text-ink/75 sm:gap-2 sm:px-2">
                   <span className="min-w-0 flex-1">Flavour</span>
-                  <span className="w-[74px] shrink-0 text-center sm:w-[88px]">1 kg</span>
-                  <span className="w-[74px] shrink-0 text-center sm:w-[88px]">½ kg</span>
+                  <span className="w-[74px] shrink-0 text-center sm:w-[88px]">{weightLabel(1, c.kind)}</span>
+                  <span className="w-[74px] shrink-0 text-center sm:w-[88px]">{weightLabel(0.5, c.kind)}</span>
                 </div>
 
                 <ul className="divide-y divide-ink/10">
@@ -137,7 +140,7 @@ export default function Menu() {
                           {p.name}
                         </span>
                         {p.description && (
-                          <span className="mt-0.5 block truncate text-[11px] text-ink/60 sm:text-xs">{p.description}</span>
+                          <span className="mt-0.5 block truncate text-[11px] text-ink/75 sm:text-xs">{p.description}</span>
                         )}
                       </Link>
 
@@ -155,7 +158,7 @@ export default function Menu() {
                                 ? 'border-berry bg-berry text-white shadow-soft'
                                 : 'border-berry/25 bg-pink/35 text-berry hover:border-berry hover:bg-pink'
                             }`}
-                            aria-label={`Add ${p.name} ${w === 1 ? '1 kg' : 'half kg'} for ${inr(price)}`}
+                            aria-label={`Add ${p.name} ${weightLabel(w, c.kind)} for ${inr(price)}`}
                             onClick={() => handleQuickAdd(p, w)}
                           >
                             {isAdded ? (
@@ -189,8 +192,8 @@ export default function Menu() {
             View cart{count > 0 ? ` (${count})` : ''}
           </ButtonLink>
         </div>
-        <p className="mt-4 text-center text-xs font-medium text-ink/65">
-          Tap any price pill to add directly to your cart · Cash on Delivery
+        <p className="mt-4 text-center text-xs font-medium text-ink/75">
+          Tap any price pill to add directly to your cart · Cash on Delivery · Delivery fee {inr(settings.deliveryFee)} shown upfront
         </p>
       </div>
     </StripedSection>

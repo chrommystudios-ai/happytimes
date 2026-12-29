@@ -50,6 +50,7 @@ export default function DatePicker({
   const [open, setOpen] = useState(false)
   const [cursor, setCursor] = useState<[number, number]>(() => parseYm(value, minDate || today))
   const wrapRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
   const popId = useId()
 
   const [year, month] = cursor
@@ -57,7 +58,11 @@ export default function DatePicker({
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false)
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        setOpen(false)
+        triggerRef.current?.focus()
+      }
     }
     const onPointerDown = (e: PointerEvent) => {
       if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
@@ -100,6 +105,7 @@ export default function DatePicker({
     <div ref={wrapRef} className={`relative w-full ${className}`}>
       <div className="relative flex items-center">
         <button
+          ref={triggerRef}
           type="button"
           disabled={disabled}
           aria-haspopup="dialog"
@@ -109,7 +115,7 @@ export default function DatePicker({
           onClick={handleOpenToggle}
           className="flex min-h-[42px] w-full items-center justify-between gap-2 rounded-xl border border-ink/20 bg-white px-3 text-left text-sm font-medium text-ink transition hover:border-berry/40 focus:border-berry focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
         >
-          <span className={`truncate ${!value ? 'text-ink/50' : ''}`}>
+          <span className={`truncate ${!value ? 'text-ink/70' : ''}`}>
             {value ? formatDisplayDate(value) : placeholder}
           </span>
           <span className={`flex shrink-0 items-center gap-1 ${clearable && value ? 'mr-6' : ''}`}>

@@ -31,8 +31,8 @@ export default function Account() {
     },
     {
       to: '/account/profile',
-      title: 'Manage account',
-      desc: 'Update your full name and mobile contact number',
+      title: 'Manage account & privacy',
+      desc: 'Update contact details, email preferences, or request data deletion',
       icon: UserCog,
     },
   ]

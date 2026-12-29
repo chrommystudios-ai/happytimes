@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Session, User } from '@supabase/supabase-js'
+import { clearPendingFormConsent, readPendingFormConsent } from '../../lib/consent'
 import { supabase } from '../../lib/supabase'
 import { clearPendingPhotos } from '../cart/photoStore'
 import { safeReturnPath } from './authHelpers'
@@ -15,6 +16,9 @@ export interface UserProfile {
   full_name: string | null
   phone: string | null
   role: 'customer' | 'admin'
+  email_notifications?: boolean
+  age_confirmed_at?: string | null
+  policy_accepted_at?: string | null
 }
 
 interface AuthValue {
@@ -37,6 +41,7 @@ interface AuthValue {
   openLogin: (returnTo?: string) => void
   closeLogin: () => void
   updateProfile: (fullName: string, phone?: string) => Promise<string | null>
+  updateEmailNotifications: (enabled: boolean) => Promise<string | null>
   signInWithGoogle: (returnTo?: string) => Promise<string | null>
   signOut: () => Promise<void>
 }
@@ -104,14 +109,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void (async () => {
       let data: UserProfile | null = null
       for (let attempt = 0; attempt < 3 && !data; attempt++) {
-        const res = await client.from('profiles').select('full_name,phone,role').eq('id', uid).maybeSingle()
+        const res = await client.from('profiles').select('*').eq('id', uid).maybeSingle()
         data = (res.data as UserProfile | null) ?? null
         if (!data && attempt < 2) await new Promise((r) => setTimeout(r, 400))
       }
       if (!alive) return
+
+      const pendingConsent = readPendingFormConsent()
+      if (data && pendingConsent && (!data.age_confirmed_at || !data.policy_accepted_at)) {
+        const patch: Record<string, string> = {}
+        if (!data.age_confirmed_at) patch.age_confirmed_at = pendingConsent.ageConfirmedAt
+        if (!data.policy_accepted_at) patch.policy_accepted_at = pendingConsent.policyAcceptedAt
+        const { error: patchErr } = await client.from('profiles').update(patch).eq('id', uid)
+        if (!patchErr) {
+          data = { ...data, ...patch }
+          clearPendingFormConsent()
+        }
+      }
+
       setProfileState({
         uid,
-        profile: data ?? { full_name: user?.fullName || null, phone: null, role: 'customer' },
+        profile: data ?? { full_name: user?.fullName || null, phone: null, role: 'customer', email_notifications: true },
       })
     })()
     return () => {
@@ -160,6 +178,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setProfileState((prev) => ({
       uid,
       profile: {
+        ...prev.profile,
         full_name: trimmedName,
         phone: phone !== undefined ? phone.trim() : (prev.profile?.phone ?? null),
         role: prev.profile?.role ?? 'customer',
@@ -168,12 +187,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return null
   }
 
+  const updateEmailNotifications = async (enabled: boolean): Promise<string | null> => {
+    if (!supabase || !uid) return 'Sign in required.'
+    const { error } = await supabase
+      .from('profiles')
+      .update({ email_notifications: enabled })
+      .eq('id', uid)
+    if (error) return error.message
+    setProfileState((prev) => ({
+      uid,
+      profile: prev.profile
+        ? { ...prev.profile, email_notifications: enabled }
+        : { full_name: user?.fullName || null, phone: null, role: 'customer', email_notifications: enabled },
+    }))
+    return null
+  }
+
   const signOut = async () => {
     setProfileState({ uid: '', profile: null })
     await clearPendingPhotos()
+    clearPendingFormConsent()
     try {
       localStorage.removeItem('happytimes.cart.v1')
+      localStorage.removeItem('happytimes.coupon.v1')
       localStorage.removeItem('happytimes.checkout.v1')
+      sessionStorage.removeItem(AUTH_NEXT_KEY)
     } catch {
       /* ignore */
     }
@@ -207,6 +245,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         openLogin,
         closeLogin,
         updateProfile,
+        updateEmailNotifications,
         signInWithGoogle,
         signOut,
       }}

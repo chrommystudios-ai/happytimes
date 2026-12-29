@@ -22,7 +22,7 @@ function PhotoThumb({ itemId }: { itemId: string; photoVersion: number }) {
   return (
     <img
       src={url}
-      alt="Saved reference"
+      alt="Uploaded custom cake reference photo"
       className="h-14 w-14 rounded-lg border border-ink/20 object-cover"
     />
   )
@@ -82,7 +82,7 @@ export default function Cart() {
 
       const rawW = Number(item.weightKg)
       const weight: Weight = rawW === 0.5 || rawW === 1 || rawW === 1.5 || rawW === 2 ? rawW : 1
-      if (product.kind === 'brownie' && weight !== 0.5 && weight !== 1) {
+      if ((product.kind === 'brownie' || product.kind === 'cupcake') && weight !== 0.5 && weight !== 1) {
         unavailableIds.add(item.id)
         continue
       }
@@ -109,7 +109,7 @@ export default function Cart() {
         updates.push({
           id: item.id,
           nextPrice: liveUnit,
-          label: `${item.name} (${weightLabel(weight)}): ${inr(item.unitPrice)} → ${inr(liveUnit)}`,
+          label: `${item.name} (${weightLabel(weight, product.kind)}): ${inr(item.unitPrice)} → ${inr(liveUnit)}`,
         })
       }
     }
@@ -203,6 +203,9 @@ export default function Cart() {
               <AnimatePresence initial={false}>
                 {items.map((item) => {
                   const isBad = availability.unavailableIds.has(item.id)
+                  const matchedProduct =
+                    menu.products.find((p) => p.id === item.cakeId) ??
+                    menu.products.find((p) => p.name.toLowerCase() === item.name.toLowerCase())
                   const optSummary = Object.entries(item.options ?? {})
                     .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : v}`)
                     .join(' · ')
@@ -221,7 +224,7 @@ export default function Cart() {
                           <PhotoThumb itemId={item.id} photoVersion={photoVersion} />
                           <div>
                             <p className="font-black text-coral">
-                              {item.name} · {weightLabel(item.weightKg)}
+                              {item.name} · {weightLabel(item.weightKg, matchedProduct?.kind)}
                             </p>
                             <p className="text-xs text-ink/80">
                               {item.egg === 'eggless' ? 'Eggless' : 'With egg'}

@@ -40,6 +40,7 @@ const SCOPES: { id: AnalyticsScope; label: string }[] = [
 ]
 
 const formatNum = (n: number) => Math.round(n).toLocaleString('en-IN')
+const inrRound = (n: number) => inr(Math.round(n))
 const fillY = (v: number, max: number) => (max <= 0 ? 100 : (1 - Math.min(1, v / max)) * 100)
 
 function Count({
@@ -551,7 +552,7 @@ function RevenueChart({
           Monthly revenue <InfoDot text="Monthly non-cancelled COD order revenue." />
         </h2>
         <span className="text-[12.5px] font-bold text-ink/60 max-sm:order-3 max-sm:w-full">
-          {inr(total)} {year === 'cur' ? 'so far this year' : `in ${curYear - 1}`}
+          {inrRound(total)} {year === 'cur' ? 'so far this year' : `in ${curYear - 1}`}
         </span>
         <div className="ml-auto">
           <Segmented
@@ -598,7 +599,7 @@ function RevenueChart({
             aria-hidden="true"
           >
             <span className="absolute -top-[21px] right-0 rounded-md bg-pink px-2 py-px text-[11px] font-bold text-berry">
-              avg {inr(avg)}
+              avg {inrRound(avg)}
             </span>
           </motion.div>
 
@@ -659,7 +660,7 @@ function RevenueChart({
                 }}
                 type="button"
                 tabIndex={i === pinned ? 0 : -1}
-                aria-label={`${m} ${yr}: ${inr(data[i] ?? 0)}`}
+                aria-label={`${m} ${yr}: ${inrRound(data[i] ?? 0)}`}
                 onFocus={() => setShown(i)}
                 onBlur={() => setShown(pinned)}
                 onKeyDown={onKey(i)}
@@ -719,7 +720,7 @@ function RevenueChart({
                 <dl className="m-0 grid gap-1">
                   <div className="flex justify-between gap-4">
                     <dt className="text-pink/80">Revenue</dt>
-                    <dd className="m-0 font-bold">{inr(v)}</dd>
+                    <dd className="m-0 font-bold">{inrRound(v)}</dd>
                   </div>
                   <div className="flex justify-between gap-4">
                     <dt className="text-pink/80">Orders</dt>
@@ -988,7 +989,7 @@ export default function SalesAnalytics({
       (sum, o) => sum + (o.order_items ?? []).reduce((s, i) => s + i.quantity, 0),
       0,
     )
-    const aov = valid.length > 0 ? valid.reduce((s, o) => s + Number(o.total), 0) / valid.length : 0
+    const aov = valid.length > 0 ? Math.round(valid.reduce((s, o) => s + Number(o.total), 0) / valid.length) : 0
     const todayBooked = valid.filter((o) => o.delivery_date === today).length
 
     const deliveredCount = scopedOrders.filter((o) => o.status === 'delivered').length
@@ -1025,6 +1026,13 @@ export default function SalesAnalytics({
       const m = (curMonthIdx - 5 + i + 12) % 12
       return curRev[m] ?? 0
     })
+    const recentOrderTotals =
+      valid.length > 0
+        ? valid
+            .slice(0, 8)
+            .reverse()
+            .map((o) => Math.max(1, Number(o.total)))
+        : [0, 0, 0, 0, 0, 0]
 
     return {
       activeValue,
@@ -1038,6 +1046,7 @@ export default function SalesAnalytics({
       curCounts,
       recent3,
       recent6,
+      recentOrderTotals,
       score,
       matrix,
       donutParts: [
@@ -1114,7 +1123,7 @@ export default function SalesAnalytics({
             label="Active sales"
             tip="Total value of non-cancelled orders currently in kitchen or awaiting delivery."
             value={analytics.activeValue}
-            format={inr}
+            format={inrRound}
             more="See orders"
             onMore={() => nav('/admin/orders')}
           >
@@ -1127,7 +1136,7 @@ export default function SalesAnalytics({
             label="This month"
             tip="Order revenue recorded for the current month."
             value={analytics.thisMonthRev}
-            format={inr}
+            format={inrRound}
             delta={analytics.revDelta}
             more="See orders"
             onMore={() => nav('/admin/orders')}
@@ -1154,11 +1163,11 @@ export default function SalesAnalytics({
             label="Avg order value"
             tip="Average order total across non-cancelled orders."
             value={analytics.aov}
-            format={inr}
+            format={inrRound}
             more="Create coupon"
             onMore={() => nav('/admin/coupons')}
           >
-            <Equaliser values={analytics.recent6.map((v) => Math.max(1, v))} delay={0.25} />
+            <Equaliser values={analytics.recentOrderTotals} delay={0.25} />
           </KpiTile>
         </section>
 

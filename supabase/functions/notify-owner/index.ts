@@ -1,11 +1,39 @@
 // Supabase Edge Function: sends owner & customer order emails via Resend.
 // Supports `event: 'placed' | 'status_changed'`. Secrets live on the server only:
-// RESEND_API_KEY, OWNER_EMAIL, optional RESEND_FROM_EMAIL.
+// RESEND_API_KEY, OWNER_EMAIL, optional RESEND_FROM_EMAIL, optional SITE_URL.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+const SITE_URL = Deno.env.get('SITE_URL')?.replace(/\/+$/, '')
+const ALLOWED_ORIGINS = new Set<string>([
+  'https://happytimes.vercel.app',
+  'http://localhost:5173',
+  'http://localhost:4173',
+  ...(SITE_URL ? [SITE_URL] : []),
+])
+
+function corsFor(req: Request): { headers: Record<string, string>; blocked: boolean } {
+  const origin = req.headers.get('origin')?.replace(/\/+$/, '') ?? ''
+  if (!origin) {
+    return {
+      headers: {
+        'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+        'Access-Control-Allow-Methods': 'POST, OPTIONS',
+      },
+      blocked: false,
+    }
+  }
+  if (!ALLOWED_ORIGINS.has(origin)) {
+    return { headers: { Vary: 'Origin' }, blocked: true }
+  }
+  return {
+    headers: {
+      'Access-Control-Allow-Origin': origin,
+      'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+      'Access-Control-Allow-Methods': 'POST, OPTIONS',
+      Vary: 'Origin',
+    },
+    blocked: false,
+  }
 }
 
 const STATUS_LABELS: Record<string, string> = {
@@ -18,12 +46,15 @@ const STATUS_LABELS: Record<string, string> = {
   cancelled: 'Cancelled',
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
 const esc = (s: unknown) =>
   String(s ?? '')
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;')
 
 async function sendResendEmail(
   resendKey: string,
@@ -31,6 +62,7 @@ async function sendResendEmail(
   to: string,
   subject: string,
   html: string,
+  headers?: Record<string, string>,
 ): Promise<{ ok: boolean; error?: string }> {
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
@@ -38,36 +70,52 @@ async function sendResendEmail(
       Authorization: `Bearer ${resendKey}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ from, to: [to], subject, html }),
+    body: JSON.stringify({ from, to: [to], subject, html, ...(headers ? { headers } : {}) }),
   })
   if (!res.ok) {
-    const detail = await res.text()
-    console.error(`Resend error (${to}):`, detail)
-    return { ok: false, error: detail }
+    console.error(`Resend delivery error (${res.status})`)
+    return { ok: false }
   }
   return { ok: true }
 }
 
 Deno.serve(async (req) => {
+  const { headers: corsHeaders, blocked } = corsFor(req)
+
   if (req.method === 'OPTIONS') {
+    if (blocked) return new Response('Origin not allowed', { status: 403, headers: corsHeaders })
     return new Response('ok', { headers: corsHeaders })
+  }
+
+  if (blocked) {
+    return new Response(JSON.stringify({ error: 'Origin not allowed' }), {
+      status: 403,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    })
+  }
+
+  if (req.method !== 'POST') {
+    return new Response(JSON.stringify({ error: 'Method not allowed' }), {
+      status: 405,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    })
   }
 
   try {
     const authHeader = req.headers.get('Authorization')
-    if (!authHeader) {
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
       return new Response(JSON.stringify({ error: 'Missing Authorization header' }), {
         status: 401,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       })
     }
 
-    const body = await req.json()
+    const body = await req.json().catch(() => null)
     const order_id = body?.order_id
     const event: 'placed' | 'status_changed' = body?.event === 'status_changed' ? 'status_changed' : 'placed'
 
-    if (!order_id || typeof order_id !== 'string') {
-      return new Response(JSON.stringify({ error: 'order_id required' }), {
+    if (!order_id || typeof order_id !== 'string' || !UUID_RE.test(order_id)) {
+      return new Response(JSON.stringify({ error: 'Valid order_id required' }), {
         status: 400,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       })
@@ -80,7 +128,19 @@ Deno.serve(async (req) => {
       global: { headers: { Authorization: authHeader } },
     })
 
-    // Caller's JWT + RLS verifies access (owner of order or admin)
+    // Explicitly verify JWT signature & user session
+    const {
+      data: { user: authUser },
+      error: authErr,
+    } = await supabase.auth.getUser()
+    if (authErr || !authUser) {
+      return new Response(JSON.stringify({ error: 'Invalid or expired session' }), {
+        status: 401,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
+
+    // Caller's JWT + RLS verifies ownership (order owner or admin)
     const { data: order, error: orderErr } = await supabase
       .from('orders')
       .select('*, order_items(*)')
@@ -104,30 +164,93 @@ Deno.serve(async (req) => {
       }
     }
 
+    const adminClient = supabaseServiceKey ? createClient(supabaseUrl, supabaseServiceKey) : null
+
+    // Anti-spam / replay protection:
+    // - 'placed' email can only be claimed once per order
+    // - 'status_changed' enforces a 5-second per-order cooldown
+    if (adminClient) {
+      if (event === 'placed') {
+        const { data: claimed } = await adminClient
+          .from('orders')
+          .update({ placed_notified_at: new Date().toISOString() })
+          .eq('id', order_id)
+          .is('placed_notified_at', null)
+          .select('id')
+          .maybeSingle()
+
+        if (!claimed) {
+          return new Response(JSON.stringify({ ok: true, skipped: true, reason: 'already_notified' }), {
+            status: 200,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          })
+        }
+      } else {
+        const fiveSecAgo = new Date(Date.now() - 5000).toISOString()
+        const { data: claimed } = await adminClient
+          .from('orders')
+          .update({ last_status_notified_at: new Date().toISOString() })
+          .eq('id', order_id)
+          .or(`last_status_notified_at.is.null,last_status_notified_at.lt.${fiveSecAgo}`)
+          .select('id')
+          .maybeSingle()
+
+        if (!claimed) {
+          return new Response(JSON.stringify({ ok: true, skipped: true, reason: 'rate_limited' }), {
+            status: 200,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          })
+        }
+      }
+    }
+
     const resendKey = Deno.env.get('RESEND_API_KEY')
     const ownerEmail = Deno.env.get('OWNER_EMAIL')
-    const fromEmail = Deno.env.get('RESEND_FROM_EMAIL') ?? 'Happy Times <onboarding@resend.dev>'
+    const fromEmail = Deno.env.get('RESEND_FROM_EMAIL') ?? 'Happy Times Bakes <onboarding@resend.dev>'
 
     if (!resendKey) {
-      console.warn('RESEND_API_KEY not configured; skipping email notifications.')
       return new Response(JSON.stringify({ ok: false, skipped: true }), {
         status: 200,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       })
     }
 
-    // Look up customer email server-side using service role key
+    // Look up customer email & notification preference server-side using service role key
     let customerEmail: string | null = null
-    if (supabaseServiceKey && order.user_id) {
-      const adminClient = createClient(supabaseUrl, supabaseServiceKey)
+    let allowCustomerEmails = true
+    let unsubscribeToken: string | null = null
+    if (adminClient && order.user_id) {
       const { data: prof } = await adminClient
         .from('profiles')
-        .select('email')
+        .select('email,email_notifications,unsubscribe_token')
         .eq('id', order.user_id)
         .maybeSingle()
       const candidate = prof?.email ? String(prof.email).trim() : ''
-      if (candidate.includes('@')) customerEmail = candidate
+      if (candidate.includes('@') && !candidate.endsWith('@deleted.invalid')) {
+        customerEmail = candidate
+      }
+      allowCustomerEmails = prof?.email_notifications !== false
+      unsubscribeToken = prof?.unsubscribe_token ? String(prof.unsubscribe_token) : null
     }
+
+    const baseSiteUrl = SITE_URL || 'https://happytimes.vercel.app'
+    const unsubscribeUrl = unsubscribeToken
+      ? `${baseSiteUrl}/unsubscribe?token=${encodeURIComponent(unsubscribeToken)}`
+      : `${baseSiteUrl}/unsubscribe`
+    const prefsUrl = `${baseSiteUrl}/account/profile`
+    const customerHeaders: Record<string, string> = {
+      'List-Unsubscribe': `<${unsubscribeUrl}>`,
+      'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+    }
+    const emailFooter = `
+      <hr style="margin-top:24px;border:none;border-top:1px solid #eadad6;" />
+      <p style="font-size:12px;color:#555;line-height:1.5;">
+        Sent by Happy Times Bakes · Cash on Delivery.<br/>
+        Don&apos;t want order email updates?
+        <a href="${esc(unsubscribeUrl)}" style="color:#AD2A41;font-weight:bold;">Unsubscribe</a>
+        or <a href="${esc(prefsUrl)}" style="color:#AD2A41;">manage notification preferences</a>.
+      </p>
+    `
 
     const items = (order.order_items ?? []) as Array<{
       product_name: string
@@ -162,7 +285,7 @@ Deno.serve(async (req) => {
 
     if (event === 'placed' && ownerEmail) {
       const ownerHtml = `
-        <h2>New Happy Times Order: ${esc(order.order_number)}</h2>
+        <h2>New Happy Times Bakes Order: ${esc(order.order_number)}</h2>
         <p><strong>Delivery:</strong> ${esc(order.delivery_date)} (${esc(order.time_slot)})</p>
         <p><strong>Customer:</strong> ${esc(order.customer_name)} · ${esc(order.phone)}${
           customerEmail ? ` · ${esc(customerEmail)}` : ''
@@ -194,25 +317,27 @@ Deno.serve(async (req) => {
       )
     }
 
-    if (customerEmail) {
+    if (customerEmail && allowCustomerEmails) {
       if (event === 'placed') {
         const customerHtml = `
           <h2>Thanks for your order, ${esc(order.customer_name)}!</h2>
-          <p>We received your Happy Times order <strong>${esc(order.order_number)}</strong>.</p>
+          <p>We received your Happy Times Bakes order <strong>${esc(order.order_number)}</strong>.</p>
           <p><strong>Delivery:</strong> ${esc(order.delivery_date)} (${esc(order.time_slot)})</p>
           <p><strong>Deliver to:</strong> ${esc(order.address)} — ${esc(order.pincode)}</p>
           <h3>Your items</h3>
           <ul>${itemRows}</ul>
           <p><strong>Total (Cash on Delivery):</strong> ₹${esc(order.total)}</p>
-          <p>Pay cash or UPI when your order arrives. Thank you for ordering with Happy Times!</p>
+          <p>Pay cash or UPI when your order arrives. Thank you for ordering with Happy Times Bakes!</p>
+          ${emailFooter}
         `
         tasks.push(
           sendResendEmail(
             resendKey,
             fromEmail,
             customerEmail,
-            `Order received: ${order.order_number} · Happy Times`,
+            `Order received: ${order.order_number} · Happy Times Bakes`,
             customerHtml,
+            customerHeaders,
           ).then((r) => ({ target: 'customer', ok: r.ok })),
         )
       } else {
@@ -220,17 +345,19 @@ Deno.serve(async (req) => {
         const statusHtml = `
           <h2>Order update: ${esc(order.order_number)}</h2>
           <p>Hi ${esc(order.customer_name)},</p>
-          <p>Your Happy Times order status is now: <strong>${esc(label)}</strong>.</p>
+          <p>Your Happy Times Bakes order status is now: <strong>${esc(label)}</strong>.</p>
           <p><strong>Scheduled delivery:</strong> ${esc(order.delivery_date)} (${esc(order.time_slot)})</p>
           <p><strong>Total (Cash on Delivery):</strong> ₹${esc(order.total)}</p>
+          ${emailFooter}
         `
         tasks.push(
           sendResendEmail(
             resendKey,
             fromEmail,
             customerEmail,
-            `${order.order_number} is now ${label} · Happy Times`,
+            `${order.order_number} is now ${label} · Happy Times Bakes`,
             statusHtml,
+            customerHeaders,
           ).then((r) => ({ target: 'customer_status', ok: r.ok })),
         )
       }
@@ -248,8 +375,7 @@ Deno.serve(async (req) => {
       status: 200,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     })
-  } catch (err) {
-    console.error(err)
+  } catch {
     return new Response(JSON.stringify({ error: 'Unexpected error' }), {
       status: 500,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },

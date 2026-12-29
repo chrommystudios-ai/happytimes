@@ -12,6 +12,7 @@ import { formatDisplayDate, formatSlot } from '../features/checkout/dates'
 import { weightLabel } from '../features/menu/pricing'
 import OrderCelebration from '../features/order/OrderCelebration'
 import type { OrderItemRecord } from '../features/order/orderTypes'
+import { useBusinessDetails } from '../lib/siteConfig'
 import { supabase } from '../lib/supabase'
 
 interface OrderSummary {
@@ -30,6 +31,7 @@ interface OrderSummary {
 
 export default function Confirmed() {
   const { id } = useParams<{ id: string }>()
+  const business = useBusinessDetails()
   const loc = useLocation()
   const navState = loc.state as { order?: OrderSummary; receiptItems?: ReceiptItem[] } | null
   const stateOrder = navState?.order ?? null
@@ -117,8 +119,8 @@ export default function Confirmed() {
             </Card>
 
             <ReceiptPrinter
-              store="Happy Times"
-              address="Fresh Cakes & Brownies · COD"
+              store={business.name}
+              address={[business.phone, 'Coimbatore · COD'].filter(Boolean).join(' · ')}
               orderNumber={order.order_number}
               slotLabel={formatSlot(order.time_slot)}
               date={formatDisplayDate(order.delivery_date)}

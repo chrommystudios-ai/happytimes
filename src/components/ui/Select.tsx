@@ -28,14 +28,22 @@ export default function Select({
 }) {
   const [open, setOpen] = useState(false)
   const wrapRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const optionRefs = useRef<(HTMLButtonElement | null)[]>([])
   const listId = useId()
 
   const selected = options.find((o) => o.value === value)
 
   useEffect(() => {
     if (!open) return
+    const selectedIdx = Math.max(0, options.findIndex((o) => o.value === value))
+    const timer = window.setTimeout(() => optionRefs.current[selectedIdx]?.focus(), 16)
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false)
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        setOpen(false)
+        triggerRef.current?.focus()
+      }
     }
     const onPointerDown = (e: PointerEvent) => {
       if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
@@ -45,24 +53,36 @@ export default function Select({
     document.addEventListener('keydown', onKey)
     document.addEventListener('pointerdown', onPointerDown)
     return () => {
+      window.clearTimeout(timer)
       document.removeEventListener('keydown', onKey)
       document.removeEventListener('pointerdown', onPointerDown)
     }
-  }, [open])
+  }, [open, options, value])
 
   function handleTriggerKey(e: ReactKeyboardEvent<HTMLButtonElement>) {
     if (disabled) return
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End') {
       e.preventDefault()
-      if (!open) {
-        setOpen(true)
+      setOpen(true)
+    }
+  }
+
+  function handleOptionKey(idx: number) {
+    return (e: ReactKeyboardEvent<HTMLButtonElement>) => {
+      if (!options.length) return
+      let nextIdx = -1
+      if (e.key === 'ArrowDown') nextIdx = (idx + 1) % options.length
+      else if (e.key === 'ArrowUp') nextIdx = (idx - 1 + options.length) % options.length
+      else if (e.key === 'Home') nextIdx = 0
+      else if (e.key === 'End') nextIdx = options.length - 1
+      else if (e.key === 'Tab') {
+        setOpen(false)
         return
       }
-      const curIdx = options.findIndex((o) => o.value === value)
-      const step = e.key === 'ArrowDown' ? 1 : -1
-      const nextIdx = (curIdx + step + options.length) % options.length
-      const next = options[nextIdx]
-      if (next) onChange(next.value)
+      if (nextIdx >= 0) {
+        e.preventDefault()
+        optionRefs.current[nextIdx]?.focus()
+      }
     }
   }
 
@@ -74,6 +94,7 @@ export default function Select({
   return (
     <div ref={wrapRef} className={`relative ${variant === 'pill' ? 'inline-block' : 'w-full'} ${className}`}>
       <button
+        ref={triggerRef}
         type="button"
         disabled={disabled}
         aria-haspopup="listbox"
@@ -84,7 +105,7 @@ export default function Select({
         onKeyDown={handleTriggerKey}
         className={`flex items-center justify-between gap-2 transition focus:border-berry focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 ${triggerCls}`}
       >
-        <span className={`truncate ${!selected ? 'text-ink/50' : ''}`}>
+        <span className={`truncate ${!selected ? 'text-ink/70' : ''}`}>
           {selected ? selected.label : placeholder}
         </span>
         <ChevronDown
@@ -106,15 +127,20 @@ export default function Select({
             transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
             className="absolute right-0 z-50 mt-1.5 max-h-60 min-w-full overflow-y-auto rounded-2xl border border-berry/15 bg-cream p-1.5 shadow-soft"
           >
-            {options.map((opt) => {
+            {options.map((opt, idx) => {
               const isSelected = opt.value === value
               return (
                 <li key={opt.value} role="option" aria-selected={isSelected}>
                   <button
+                    ref={(el) => {
+                      optionRefs.current[idx] = el
+                    }}
                     type="button"
+                    onKeyDown={handleOptionKey(idx)}
                     onClick={() => {
                       onChange(opt.value)
                       setOpen(false)
+                      triggerRef.current?.focus()
                     }}
                     className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-bold transition sm:text-sm ${
                       isSelected ? 'bg-berry text-white' : 'text-ink hover:bg-pink/70 hover:text-berry'

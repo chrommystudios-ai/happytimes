@@ -1,9 +1,18 @@
-export type OptionType = 'shape' | 'tier' | 'filling' | 'frosting' | 'topping' | 'candle'
+export type CategoryKind = 'cake' | 'brownie' | 'cupcake'
+export type OptionType = string
+
+export interface BuilderCategory {
+  slug: string
+  name: string
+  multiSelect: boolean
+  appliesToKinds: CategoryKind[]
+  sortOrder: number
+}
 
 export interface Category {
   slug: string
   name: string
-  kind: 'cake' | 'brownie'
+  kind: CategoryKind
 }
 export interface Product {
   id: string
@@ -11,9 +20,9 @@ export interface Product {
   name: string
   description?: string
   category: string // category slug
-  kind: 'cake' | 'brownie'
-  p1: number // exact 1 kg price
-  p05: number // exact 1/2 kg price
+  kind: CategoryKind
+  p1: number // exact 1 kg price (or box of 12 for cupcakes)
+  p05: number // exact 1/2 kg price (or box of 6 for cupcakes)
 }
 export interface Option {
   id: string
@@ -26,12 +35,14 @@ export interface MenuData {
   categories: Category[]
   products: Product[]
   options: Option[]
+  builderCategories: BuilderCategory[]
 }
 
 export const categories: Category[] = [
   { slug: 'classic-cakes', name: 'Classic cakes', kind: 'cake' },
   { slug: 'signature-cakes', name: 'Signature cakes', kind: 'cake' },
   { slug: 'brownies', name: 'Brownies', kind: 'brownie' },
+  { slug: 'cupcakes', name: 'Cupcakes', kind: 'cupcake' },
 ]
 
 const rows: [string, string, number, number][] = [
@@ -54,22 +65,36 @@ const rows: [string, string, number, number][] = [
   ['brownies', 'Nutella Brownie', 1450, 850],
   ['brownies', 'Brownie Tower Cake', 1050, 650],
   ['brownies', 'Triple Choco Brownie', 1250, 750],
+  ['cupcakes', 'Choco', 800, 450],
+  ['cupcakes', 'Vanilla', 700, 400],
+  ['cupcakes', 'Strawberry', 800, 450],
+  ['cupcakes', 'Butterscotch', 900, 500],
+  ['cupcakes', 'Custom Flavours', 900, 500],
 ]
 
 export const products: Product[] = rows.map(([category, name, p1, p05]) => {
-  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-')
+  const baseSlug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-')
+  const slug = category === 'cupcakes' ? `cupcakes-${baseSlug}` : baseSlug
   return {
     id: slug,
     slug,
     name,
     category,
-    kind: category === 'brownies' ? 'brownie' : 'cake',
+    kind: category === 'brownies' ? 'brownie' : category === 'cupcakes' ? 'cupcake' : 'cake',
     p1,
     p05,
   }
 })
 
-// Placeholder option prices, same as the database seed. Owner to confirm.
+export const builderCategories: BuilderCategory[] = [
+  { slug: 'shape', name: 'Shape', multiSelect: false, appliesToKinds: ['cake'], sortOrder: 1 },
+  { slug: 'tier', name: 'Tiers', multiSelect: false, appliesToKinds: ['cake'], sortOrder: 2 },
+  { slug: 'frosting', name: 'Frosting', multiSelect: false, appliesToKinds: ['cake', 'cupcake'], sortOrder: 3 },
+  { slug: 'topping', name: 'Toppings', multiSelect: true, appliesToKinds: ['cake', 'brownie', 'cupcake'], sortOrder: 4 },
+  { slug: 'candle', name: 'Candles', multiSelect: false, appliesToKinds: ['cake', 'brownie', 'cupcake'], sortOrder: 5 },
+]
+
+// Seed option prices mirroring the database seed.
 const opt = (type: OptionType, name: string, price: number, needs72h = false): Option => ({
   id: `${type}:${name}`,
   type,
@@ -80,10 +105,9 @@ const opt = (type: OptionType, name: string, price: number, needs72h = false): O
 export const options: Option[] = [
   opt('shape', 'Round', 0), opt('shape', 'Heart', 100, true), opt('shape', 'Square', 50, true),
   opt('tier', '1 Tier', 0), opt('tier', '2 Tier', 600, true), opt('tier', '3 Tier', 1400, true),
-  opt('filling', 'None', 0), opt('filling', 'Chocolate Ganache', 100), opt('filling', 'Fresh Fruit', 120), opt('filling', 'Caramel', 90),
   opt('frosting', 'Whipped Cream', 0), opt('frosting', 'Buttercream', 50), opt('frosting', 'Chocolate Ganache', 100),
   opt('topping', 'Sprinkles', 30), opt('topping', 'Fresh Berries', 150), opt('topping', 'Chocolate Shards', 80),
   opt('candle', 'Regular candles', 0), opt('candle', 'Number candle', 40),
 ]
 
-export const staticMenu: MenuData = { categories, products, options }
+export const staticMenu: MenuData = { categories, products, options, builderCategories }

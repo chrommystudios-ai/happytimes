@@ -644,6 +644,9 @@ function CheckoutFlow({
                       Manage saved addresses
                     </Link>
                   </div>
+                  <p className="text-xs text-ink/75">
+                    We only collect contact &amp; delivery details necessary to prepare and deliver your order.
+                  </p>
 
                   {addressesLoading ? (
                     <Skeleton className="h-12 w-full rounded-xl" />
@@ -876,7 +879,7 @@ function CheckoutFlow({
                     )}
                   </div>
 
-                  <h3 className="mt-1 text-base font-black text-coral">Celebration details (optional)</h3>
+                  <h3 className="mt-1 text-base font-black text-coral">Celebration details (optional — share only if helpful)</h3>
                   <div className="grid gap-3 sm:grid-cols-3">
                     <div className="grid gap-1 text-sm font-bold">
                       <span>Occasion</span>
@@ -1049,20 +1052,25 @@ function CheckoutFlow({
                     </ul>
                   </div>
 
-                  {/* Terms checkbox */}
+                  {/* Explicit unchecked consent & 18+ age verification (no pre-ticked dark patterns) */}
                   <div className="rounded-xl bg-pink/60 p-3 text-sm">
                     <label className="flex cursor-pointer items-start gap-2.5 font-bold">
                       <input
                         type="checkbox"
                         {...register('accept_terms')}
+                        aria-required="true"
                         className="mt-0.5 h-4 w-4 shrink-0 accent-berry"
                       />
                       <span className="text-xs leading-relaxed">
-                        I accept the{' '}
+                        I confirm I am 18+ (or ordering with parent/guardian permission), accept the{' '}
                         <Link to="/terms" target="_blank" rel="noreferrer" className="text-berry underline">
                           Terms &amp; Conditions
-                        </Link>{' '}
-                        and{' '}
+                        </Link>
+                        ,{' '}
+                        <Link to="/privacy" target="_blank" rel="noreferrer" className="text-berry underline">
+                          Privacy Policy
+                        </Link>
+                        , and{' '}
                         <Link to="/refund-policy" target="_blank" rel="noreferrer" className="text-berry underline">
                           Cancellation &amp; Refund Policy
                         </Link>
@@ -1070,7 +1078,7 @@ function CheckoutFlow({
                       </span>
                     </label>
                     {errors.accept_terms && (
-                      <p className="mt-1.5 text-xs font-bold text-berry">{errors.accept_terms.message}</p>
+                      <p role="alert" className="mt-1.5 text-xs font-bold text-berry">{errors.accept_terms.message}</p>
                     )}
                   </div>
 

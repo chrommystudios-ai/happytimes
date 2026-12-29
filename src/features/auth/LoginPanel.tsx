@@ -1,6 +1,7 @@
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useRef, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import Button from '../../components/ui/Button'
+import { savePendingFormConsent } from '../../lib/consent'
 import { useAuth } from './AuthContext'
 import { safeReturnPath } from './authHelpers'
 
@@ -44,6 +45,10 @@ function GoogleLoginForm({ title, note, returnTo, hideTitle, initialError = '', 
 
   const [redirecting, setRedirecting] = useState(false)
   const [error, setError] = useState(initialError)
+  const [ageOk, setAgeOk] = useState(false)
+  const [policyOk, setPolicyOk] = useState(false)
+  const ageRef = useRef<HTMLInputElement>(null)
+  const policyRef = useRef<HTMLInputElement>(null)
 
   const loaded = !isLoading
   const busy = redirecting
@@ -53,10 +58,21 @@ function GoogleLoginForm({ title, note, returnTo, hideTitle, initialError = '', 
 
   async function handleGoogle() {
     if (busy || !loaded) return
+    if (!ageOk) {
+      setError('Please confirm that you are 18+ or ordering with parent/guardian consent before signing in.')
+      ageRef.current?.focus()
+      return
+    }
+    if (!policyOk) {
+      setError('Please accept the Privacy Policy, Terms of Service, and Cookie Policy to continue.')
+      policyRef.current?.focus()
+      return
+    }
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       setError('You appear to be offline. Connect to the internet and try again.')
       return
     }
+    savePendingFormConsent()
     setError('')
     setRedirecting(true)
     const err = await signInWithGoogle(destAfterLogin)
@@ -110,8 +126,57 @@ function GoogleLoginForm({ title, note, returnTo, hideTitle, initialError = '', 
       <div>
         {!hideTitle && <h2 className="text-xl font-black text-coral">{title ?? 'Sign in'}</h2>}
         <p className={`${!hideTitle ? 'mt-1 ' : ''}text-sm text-ink/80`}>
-          {note ?? 'Sign in with your Google account. Your cart stays safely saved.'}
+          {note ?? 'Sign in with your Google account. We only request your name and email address.'}
         </p>
+      </div>
+
+      {/* Explicit unchecked consent & 18+ age verification (no pre-ticked boxes) */}
+      <div className="grid gap-2.5 rounded-2xl border border-ink/15 bg-white p-3.5 text-xs">
+        <label className="flex cursor-pointer items-start gap-2.5 text-ink">
+          <input
+            ref={ageRef}
+            type="checkbox"
+            checked={ageOk}
+            onChange={(e) => {
+              setAgeOk(e.target.checked)
+              if (error) setError('')
+            }}
+            aria-required="true"
+            className="mt-0.5 h-4 w-4 shrink-0 accent-berry"
+          />
+          <span className="leading-relaxed">
+            <strong>Age confirmation:</strong> I am 18 years or older, or using this bakery service under parent/guardian supervision.
+          </span>
+        </label>
+
+        <label className="flex cursor-pointer items-start gap-2.5 text-ink">
+          <input
+            ref={policyRef}
+            type="checkbox"
+            checked={policyOk}
+            onChange={(e) => {
+              setPolicyOk(e.target.checked)
+              if (error) setError('')
+            }}
+            aria-required="true"
+            className="mt-0.5 h-4 w-4 shrink-0 accent-berry"
+          />
+          <span className="leading-relaxed">
+            I agree to the{' '}
+            <Link to="/privacy" onClick={onComplete} className="font-bold text-berry underline">
+              Privacy Policy
+            </Link>
+            ,{' '}
+            <Link to="/terms" onClick={onComplete} className="font-bold text-berry underline">
+              Terms of Service
+            </Link>
+            , and{' '}
+            <Link to="/cookies" onClick={onComplete} className="font-bold text-berry underline">
+              Cookie Policy
+            </Link>
+            .
+          </span>
+        </label>
       </div>
 
       <Button
@@ -130,8 +195,8 @@ function GoogleLoginForm({ title, note, returnTo, hideTitle, initialError = '', 
         </span>
       </Button>
 
-      <p className="text-center text-xs text-ink/70">
-        New and returning customers can sign in seamlessly with one tap.
+      <p className="text-center text-xs text-ink/75">
+        Only essential account details (email and name) are collected for order fulfilment.
       </p>
 
       {displayError && (

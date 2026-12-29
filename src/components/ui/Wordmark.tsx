@@ -1,15 +1,6 @@
-/** Cake slice with a cherry, dark outline. */
+/** Happy Times Bakes emblem mark. */
 export function LogoIcon({ className = 'h-9 w-9' }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 48 48" aria-hidden="true" className={className} fill="none" stroke="#333" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round">
-      <path d="M6 28 42 20v14l-36 8z" fill="#F6F3EE" />
-      <path d="M6 28 42 20l-4-6L10 22z" fill="#F26673" />
-      <path d="M6 28v14M42 20v14" />
-      <path d="M6 34l36-8" />
-      <path d="M24 17c0-5 2-8 6-10" />
-      <circle cx="22" cy="17" r="4.5" fill="#B83249" />
-    </svg>
-  )
+  return <img src="/logo.png" alt="" aria-hidden="true" className={`object-contain ${className}`} />
 }
 
 export default function Wordmark({ size = 'md' }: { size?: 'md' | 'lg' }) {
@@ -24,10 +15,10 @@ export default function Wordmark({ size = 'md' }: { size?: 'md' | 'lg' }) {
       </span>
       <span
         className={`mt-1 font-sans font-medium uppercase text-ink ${
-          big ? 'text-xs tracking-[0.26em] sm:text-sm sm:tracking-[0.35em]' : 'text-[8px] tracking-[0.25em] sm:text-[9px] sm:tracking-[0.3em]'
+          big ? 'text-[11px] tracking-[0.18em] sm:text-sm sm:tracking-[0.28em]' : 'text-[8px] tracking-[0.14em] sm:text-[9px] sm:tracking-[0.22em]'
         }`}
       >
-        Cakes and Brownies
+        Cakes, Brownies &amp; Cupcakes
       </span>
     </span>
   )

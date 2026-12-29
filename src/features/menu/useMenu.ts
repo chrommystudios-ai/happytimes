@@ -1,17 +1,34 @@
 import { useEffect, useState } from 'react'
+import { publishBusinessDetails } from '../../lib/siteConfig'
 import { supabase } from '../../lib/supabase'
-import { staticMenu, type MenuData, type OptionType } from './menuData'
+import { staticMenu, type CategoryKind, type MenuData, type OptionType } from './menuData'
+
+export interface StorePublicSettings {
+  deliveryFee: number
+  egglessSurcharge: number
+  standardLeadHours: number
+  customLeadHours: number
+}
 
 export interface MenuState extends MenuData {
+  settings: StorePublicSettings
   loading: boolean
   live: boolean
   error: string
 }
 
-/** Static menu (same as the seed) until Supabase is configured; then the live menu. */
+const DEFAULT_STORE_SETTINGS: StorePublicSettings = {
+  deliveryFee: 60,
+  egglessSurcharge: 0,
+  standardLeadHours: 48,
+  customLeadHours: 72,
+}
+
+/** Static menu (same as the seed) until Supabase is configured; then the live menu & store settings. */
 export function useMenu(): MenuState {
   const [state, setState] = useState<MenuState>({
     ...staticMenu,
+    settings: DEFAULT_STORE_SETTINGS,
     loading: Boolean(supabase),
     live: false,
     error: '',
@@ -21,7 +38,7 @@ export function useMenu(): MenuState {
     if (!supabase) return
     let alive = true
     void (async () => {
-      const [c, p, o] = await Promise.all([
+      const [c, p, o, bc, s] = await Promise.all([
         supabase.from('categories').select('slug,name,kind,sort_order').order('sort_order'),
         supabase
           .from('products')
@@ -33,11 +50,41 @@ export function useMenu(): MenuState {
           .select('id,type,name,extra_price,needs_72h')
           .eq('active', true)
           .order('sort_order'),
+        supabase
+          .from('builder_categories')
+          .select('slug,name,multi_select,applies_to_kinds,sort_order')
+          .eq('active', true)
+          .order('sort_order'),
+        supabase.from('settings').select('*').eq('id', 1).maybeSingle(),
       ])
       if (!alive) return
+
+      const sRow = (s.data ?? null) as Record<string, unknown> | null
+      if (sRow) {
+        publishBusinessDetails({
+          name: typeof sRow.business_name === 'string' ? sRow.business_name : undefined,
+          address: typeof sRow.business_address === 'string' ? sRow.business_address : undefined,
+          phone: typeof sRow.contact_phone === 'string' ? sRow.contact_phone : undefined,
+          whatsapp: typeof sRow.whatsapp === 'string' ? sRow.whatsapp : undefined,
+          email: typeof sRow.contact_email === 'string' ? sRow.contact_email : undefined,
+          fssai: typeof sRow.fssai_number === 'string' ? sRow.fssai_number : undefined,
+          hours: typeof sRow.support_hours === 'string' ? sRow.support_hours : undefined,
+        })
+      }
+
+      const liveSettings: StorePublicSettings = sRow
+        ? {
+            deliveryFee: Number(sRow.delivery_fee ?? 60),
+            egglessSurcharge: Number(sRow.eggless_surcharge ?? 0),
+            standardLeadHours: Number(sRow.standard_lead_hours ?? 48),
+            customLeadHours: Number(sRow.custom_lead_hours ?? 72),
+          }
+        : DEFAULT_STORE_SETTINGS
+
       if (c.error || p.error || o.error || !c.data?.length) {
         setState((prev) => ({
           ...prev,
+          settings: liveSettings,
           loading: false,
           error: c.error?.message || p.error?.message || o.error?.message || '',
         }))
@@ -49,7 +96,7 @@ export function useMenu(): MenuState {
         slug: string
         name: string
         description?: string
-        categories: { slug: string; kind: 'cake' | 'brownie' } | null
+        categories: { slug: string; kind: CategoryKind } | null
         product_prices: { weight_kg: number; price: number }[]
       }
       const products = (p.data as unknown as Row[])
@@ -65,8 +112,19 @@ export function useMenu(): MenuState {
           p05: Number(r.product_prices.find((x) => Number(x.weight_kg) === 0.5)?.price ?? 0),
         }))
         .sort((a, b) => (catOrder.get(a.category) ?? 0) - (catOrder.get(b.category) ?? 0))
+
+      const builderCategories = bc.data?.length
+        ? bc.data.map((x) => ({
+            slug: x.slug,
+            name: x.name,
+            multiSelect: Boolean(x.multi_select),
+            appliesToKinds: (x.applies_to_kinds ?? ['cake', 'brownie', 'cupcake']) as CategoryKind[],
+            sortOrder: Number(x.sort_order ?? 0),
+          }))
+        : staticMenu.builderCategories
+
       setState({
-        categories: c.data.map((x) => ({ slug: x.slug, name: x.name, kind: x.kind })),
+        categories: c.data.map((x) => ({ slug: x.slug, name: x.name, kind: x.kind as CategoryKind })),
         products,
         options: o.data.map((x) => ({
           id: x.id,
@@ -75,6 +133,8 @@ export function useMenu(): MenuState {
           price: Number(x.extra_price),
           needs72h: Boolean(x.needs_72h),
         })),
+        builderCategories,
+        settings: liveSettings,
         loading: false,
         live: true,
         error: '',

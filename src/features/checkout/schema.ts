@@ -34,7 +34,7 @@ export const checkoutSchema = z.object({
   person_name: z.string().trim().max(80).optional().default(''),
   notes: z.string().trim().max(1000).optional().default(''),
   accept_terms: z.boolean().refine((v) => v === true, {
-    message: 'Please accept the Terms & Conditions and Refund Policy to place your order.',
+    message: 'Please confirm age (18+ / guardian permission) and accept the Terms, Privacy Policy & Refund Policy.',
   }),
 })
 

@@ -1,15 +1,16 @@
-import type { Product } from './menuData'
+import type { CategoryKind, Product } from './menuData'
 
 export type Weight = 0.5 | 1 | 1.5 | 2
 
 export const inr = (n: number) => `₹${n.toLocaleString('en-IN')}`
 
-/** Weights a product can be sold in. Brownies: 1/2 kg and 1 kg only. */
-export const weightsFor = (p: Product): Weight[] => (p.kind === 'brownie' ? [0.5, 1] : [0.5, 1, 1.5, 2])
+/** Weights a product can be sold in. Brownies & cupcakes: 1/2 kg (or box of 6) and 1 kg (or box of 12) only. */
+export const weightsFor = (p: Product): Weight[] =>
+  p.kind === 'brownie' || p.kind === 'cupcake' ? [0.5, 1] : [0.5, 1, 1.5, 2]
 
 /**
  * Exact stored prices for 1/2 kg and 1 kg.
- * Proposed (unconfirmed): 1.5 kg = 1 kg + 1/2 kg, 2 kg = 2 x 1 kg. Mirrors place_order() on the server.
+ * 1.5 kg = 1 kg + 1/2 kg, 2 kg = 2 x 1 kg. Mirrors place_order() on the server.
  */
 export function basePrice(p: Product, w: Weight): number {
   switch (w) {
@@ -20,4 +21,11 @@ export function basePrice(p: Product, w: Weight): number {
   }
 }
 
-export const weightLabel = (w: number) => (w === 0.5 ? '½ kg' : `${w} kg`)
+export const weightLabel = (w: number, kind?: CategoryKind) => {
+  if (kind === 'cupcake') {
+    if (w === 0.5) return 'Box of 6'
+    if (w === 1) return 'Box of 12'
+    return `${w} box`
+  }
+  return w === 0.5 ? '½ kg' : `${w} kg`
+}

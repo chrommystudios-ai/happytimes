@@ -10,7 +10,7 @@ import { basePrice, inr, weightLabel, weightsFor, type Weight } from '../feature
 
 export default function Product() {
   const { slug } = useParams<{ slug: string }>()
-  const { categories, products } = useMenu()
+  const { categories, products, settings } = useMenu()
   const { add } = useCart()
   const nav = useNavigate()
 
@@ -38,7 +38,8 @@ export default function Product() {
   const category = categories.find((c) => c.slug === product.category)
   const allowedWeights = weightsFor(product)
   const activeWeight: Weight = allowedWeights.includes(weight) ? weight : 1
-  const price = basePrice(product, activeWeight)
+  const eggExtra = egg === 'eggless' ? settings.egglessSurcharge : 0
+  const price = basePrice(product, activeWeight) + eggExtra
 
   return (
     <StripedSection className="min-h-[65vh] px-4 py-8">
@@ -55,15 +56,19 @@ export default function Product() {
             <h1 className="mt-1 text-3xl font-black text-coral">{product.name}</h1>
             <p className="mt-2 text-sm text-ink/80">
               {product.description ||
-                (product.kind === 'brownie'
-                  ? 'Freshly baked to order in ½ kg and 1 kg batches.'
-                  : 'Freshly home-baked to order. Available in ½ kg, 1 kg, 1.5 kg, and 2 kg.')}
+                (product.kind === 'cupcake'
+                  ? 'Freshly baked to order in Box of 6 and Box of 12 batches.'
+                  : product.kind === 'brownie'
+                    ? 'Freshly baked to order in ½ kg and 1 kg batches.'
+                    : 'Freshly home-baked to order. Available in ½ kg, 1 kg, 1.5 kg, and 2 kg.')}
             </p>
           </div>
 
           <div>
-            <p className="mb-2 text-sm font-bold">Choose weight</p>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="radiogroup" aria-label="Weight">
+            <p className="mb-2 text-sm font-bold">
+              {product.kind === 'cupcake' ? 'Choose box size' : 'Choose weight'}
+            </p>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="radiogroup" aria-label={product.kind === 'cupcake' ? 'Box size' : 'Weight'}>
               {allowedWeights.map((w) => (
                 <button
                   key={w}
@@ -75,7 +80,7 @@ export default function Product() {
                     w === activeWeight ? 'border-berry bg-pink text-berry' : 'border-ink/20 bg-white text-ink'
                   }`}
                 >
-                  {weightLabel(w)} · {inr(basePrice(product, w))}
+                  {weightLabel(w, product.kind)} · {inr(basePrice(product, w))}
                 </button>
               ))}
             </div>
@@ -95,7 +100,11 @@ export default function Product() {
                     egg === choice ? 'border-berry bg-pink text-berry' : 'border-ink/20 bg-white text-ink'
                   }`}
                 >
-                  {choice === 'egg' ? 'With egg' : 'Eggless'}
+                  {choice === 'egg'
+                    ? 'With egg'
+                    : settings.egglessSurcharge > 0
+                      ? `Eggless (+${inr(settings.egglessSurcharge)})`
+                      : 'Eggless (Included)'}
                 </button>
               ))}
             </div>
@@ -119,7 +128,7 @@ export default function Product() {
                   quantity: 1,
                   egg,
                 })
-                setAdded(`Added ${product.name} (${weightLabel(activeWeight)}) to your cart.`)
+                setAdded(`Added ${product.name} (${weightLabel(activeWeight, product.kind)}) to your cart.`)
               }}
             >
               Add to cart · {inr(price)}
@@ -135,7 +144,10 @@ export default function Product() {
               View cart
             </ButtonLink>
           </div>
-          <p className="text-xs text-ink/70">Cash on Delivery · Minimum 48 hours&apos; notice (72 hours for custom/tiered cakes).</p>
+          <p className="text-xs text-ink/75">
+            Cash on Delivery · Delivery fee {inr(settings.deliveryFee)} shown in cart · Min {settings.standardLeadHours}h
+            notice ({settings.customLeadHours}h custom/tiered).
+          </p>
         </Card>
       </div>
     </StripedSection>
