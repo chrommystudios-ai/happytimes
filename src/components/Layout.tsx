@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useRef, useState } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { AnimatePresence, LayoutGroup, MotionConfig, motion } from 'framer-motion'
 import { Check, ChevronDown, LayoutDashboard, LogOut, Package, Settings, User } from 'lucide-react'
@@ -35,6 +35,22 @@ export default function Layout() {
   const loc = useLocation()
   const [navHiddenState, setNavHiddenState] = useState({ hidden: false, path: loc.pathname })
   const navHidden = navHiddenState.hidden && navHiddenState.path === loc.pathname
+
+  useLayoutEffect(() => {
+    if ('scrollRestoration' in window.history) {
+      window.history.scrollRestoration = 'manual'
+    }
+    if (loc.hash) {
+      const target = document.getElementById(loc.hash.slice(1))
+      if (target) {
+        target.scrollIntoView()
+        return
+      }
+    }
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' })
+    document.documentElement.scrollTop = 0
+    document.body.scrollTop = 0
+  }, [loc.pathname, loc.search, loc.hash])
 
   useEffect(() => {
     let last = window.scrollY

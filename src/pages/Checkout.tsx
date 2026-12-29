@@ -105,7 +105,7 @@ function CheckoutFlow({
   onOrderPlaced: () => void
 }) {
   const { items, coupon, discount, photoVersion, setQuantity, remove, clear } = useCart()
-  const { profile, signOut } = useAuth()
+  const { profile } = useAuth()
   const { products, options } = useMenu()
   const nav = useNavigate()
 
@@ -625,15 +625,6 @@ function CheckoutFlow({
         <div className="mt-6 grid items-start gap-6 lg:grid-cols-[1.35fr_0.95fr]">
           {/* Active Step Form */}
           <Card>
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-ink/15 pb-3 text-xs sm:text-sm">
-              <span>
-                Signed in as <strong>{user.email || profile?.full_name}</strong>
-              </span>
-              <button type="button" onClick={() => void signOut()} className="font-bold text-berry underline">
-                Sign out
-              </button>
-            </div>
-
             <form onSubmit={(e) => void handleSubmit(onSubmit as never)(e)} noValidate className="grid gap-5">
               {/* STEP 1: DELIVERY */}
               {step === 1 && (

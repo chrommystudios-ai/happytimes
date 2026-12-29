@@ -117,6 +117,11 @@ export default function Builder() {
   const safeStepIdx = Math.min(step, steps.length - 1)
   const key = steps[safeStepIdx]
 
+  function goToStep(nextIdx: number) {
+    setStep(nextIdx)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
   const stepTitle = (s: StepKey): string => {
     if (s === 'weight' && product.kind === 'cupcake') return 'Box size'
     if (s.startsWith('opt:')) {
@@ -423,7 +428,7 @@ export default function Builder() {
                   type="button"
                   role="tab"
                   aria-selected={active}
-                  onClick={() => setStep(idx)}
+                  onClick={() => goToStep(idx)}
                   className={`relative min-h-[36px] shrink-0 rounded-full px-3.5 text-xs font-bold transition-colors ${
                     active ? 'text-white' : 'bg-cream/90 text-berry hover:bg-pink'
                   }`}
@@ -494,7 +499,7 @@ export default function Builder() {
             </AnimatePresence>
 
             <div className="mt-6 flex justify-between gap-3 border-t border-ink/10 pt-4">
-              <Button variant="ghost" disabled={safeStepIdx === 0} onClick={() => setStep(safeStepIdx - 1)}>
+              <Button variant="ghost" disabled={safeStepIdx === 0} onClick={() => goToStep(safeStepIdx - 1)}>
                 <ArrowLeft size={15} className="mr-1.5" aria-hidden="true" />
                 Back
               </Button>
@@ -514,7 +519,7 @@ export default function Builder() {
                   </Button>
                 </motion.div>
               ) : (
-                <Button onClick={() => setStep(safeStepIdx + 1)}>
+                <Button onClick={() => goToStep(safeStepIdx + 1)}>
                   Next
                   <ArrowRight size={15} className="ml-1.5" aria-hidden="true" />
                 </Button>

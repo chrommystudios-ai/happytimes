@@ -76,18 +76,18 @@ export default function Confirmed() {
 
   return (
     <StripedSection className="flex-1 px-4 py-10">
-      <div className="mx-auto max-w-xl">
+      <div className="mx-auto max-w-4xl">
         <SectionTitle as="h1">Order confirmed</SectionTitle>
 
         {loading ? (
-          <Card className="mt-6">
+          <Card className="mx-auto mt-6 max-w-xl">
             <div role="status" aria-label="Loading order" className="mx-auto grid max-w-sm gap-3 py-4">
               <Skeleton className="mx-auto h-6 w-32" />
               <Skeleton className="h-44 w-full rounded-2xl" />
             </div>
           </Card>
         ) : error ? (
-          <Card className="mt-6 text-center">
+          <Card className="mx-auto mt-6 max-w-xl text-center">
             <OrderCelebration play />
             <p role="alert" className="mt-4 font-bold text-berry">{error}</p>
             <div className="mt-5 flex flex-wrap justify-center gap-3">
@@ -95,7 +95,7 @@ export default function Confirmed() {
             </div>
           </Card>
         ) : order ? (
-          <div className="mt-6 grid gap-6">
+          <div className="mt-6 grid items-start gap-6 md:grid-cols-[minmax(0,1fr)_340px] md:gap-8">
             <Card className="text-center">
               <OrderCelebration play />
               <motion.div
@@ -109,7 +109,7 @@ export default function Confirmed() {
               </motion.div>
               <p className="mt-3 text-2xl font-black text-berry">{order.order_number}</p>
               <p className="mt-1 text-xs text-ink/70">
-                Your receipt is printing below. Pull to tear or tap <strong>Export</strong> to save a copy.
+                Your receipt is ready. Pull to tear or tap <strong>Export</strong> to save a copy.
               </p>
 
               <div className="mt-5 flex flex-wrap justify-center gap-3">
@@ -135,7 +135,7 @@ export default function Confirmed() {
             />
           </div>
         ) : (
-          <Card className="mt-6 text-center">
+          <Card className="mx-auto mt-6 max-w-xl text-center">
             <OrderCelebration play />
             <p className="mt-4">Your order has been placed.</p>
             <div className="mt-5 flex flex-wrap justify-center gap-3">

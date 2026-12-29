@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { Calendar, LogOut, RotateCcw, Search, X } from 'lucide-react'
+import { Calendar, RotateCcw, Search, X } from 'lucide-react'
 import Button, { ButtonLink } from '../components/ui/Button'
 import Card from '../components/ui/Card'
 import SectionTitle from '../components/ui/SectionTitle'
@@ -45,7 +45,7 @@ const STATUS_BADGE: Record<OrderStatus, string> = {
 const EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1]
 
 export default function Orders() {
-  const { user, loading: authLoading, signOut } = useAuth()
+  const { user, loading: authLoading } = useAuth()
   const { add } = useCart()
   const menu = useMenu()
   const nav = useNavigate()
@@ -179,21 +179,6 @@ export default function Orders() {
           </div>
         ) : (
           <div className="mt-6 grid gap-5">
-            {/* Account Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-cream px-4 py-3 text-sm shadow-soft">
-              <span>
-                Signed in as <strong className="text-ink">{user.email}</strong>
-              </span>
-              <button
-                type="button"
-                onClick={() => void signOut()}
-                className="inline-flex items-center gap-1.5 text-xs font-bold text-berry hover:underline"
-              >
-                <LogOut size={13} aria-hidden="true" />
-                Sign out
-              </button>
-            </div>
-
             {notice && (
               <div role="status" className="flex items-center justify-between gap-2 rounded-2xl bg-cream px-4 py-3 text-sm font-bold text-berry shadow-soft">
                 <span>{notice}</span>
