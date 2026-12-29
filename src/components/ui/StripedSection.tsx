@@ -6,7 +6,7 @@ export default function StripedSection({
   ...rest
 }: ComponentPropsWithoutRef<'section'>) {
   return (
-    <section className={`stripes ${className}`} {...rest}>
+    <section className={`stripes w-full min-w-0 ${className}`} {...rest}>
       {children}
     </section>
   )

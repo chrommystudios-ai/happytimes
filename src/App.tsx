@@ -1,13 +1,24 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import Layout from './components/Layout'
+import { PageSkeleton } from './components/ui/Skeleton'
 import RequireAuth from './features/auth/RequireAuth'
+import {
+  loadAccount,
+  loadAdmin,
+  loadBuilder,
+  loadCart,
+  loadHome,
+  loadMenu,
+  loadOrders,
+  prefetchCoreRoutes,
+} from './lib/prefetch'
 
-const Home = lazy(() => import('./pages/Home'))
-const Menu = lazy(() => import('./pages/Menu'))
+const Home = lazy(loadHome)
+const Menu = lazy(loadMenu)
 const Product = lazy(() => import('./pages/Product'))
-const Builder = lazy(() => import('./pages/Builder'))
-const Cart = lazy(() => import('./pages/Cart'))
+const Builder = lazy(loadBuilder)
+const Cart = lazy(loadCart)
 const Login = lazy(() => import('./pages/Login'))
 const SignUpPage = lazy(() => import('./pages/SignUp'))
 const AuthCallback = lazy(() => import('./pages/AuthCallback'))
@@ -19,16 +30,21 @@ const RefundPolicy = lazy(() => import('./pages/RefundPolicy'))
 const Checkout = lazy(() => import('./pages/Checkout'))
 const Confirmed = lazy(() => import('./pages/Confirmed'))
 const Track = lazy(() => import('./pages/Track'))
-const Account = lazy(() => import('./pages/Account'))
+const Account = lazy(loadAccount)
 const AccountProfile = lazy(() => import('./pages/AccountProfile'))
 const AccountAddresses = lazy(() => import('./pages/AccountAddresses'))
-const Orders = lazy(() => import('./pages/Orders'))
-const Admin = lazy(() => import('./pages/Admin'))
+const Orders = lazy(loadOrders)
+const Admin = lazy(loadAdmin)
 const NotFound = lazy(() => import('./pages/NotFound'))
 
 export default function App() {
+  useEffect(() => {
+    const t = window.setTimeout(prefetchCoreRoutes, 250)
+    return () => window.clearTimeout(t)
+  }, [])
+
   return (
-    <Suspense fallback={<p role="status" className="p-10 text-center">Loading…</p>}>
+    <Suspense fallback={<PageSkeleton />}>
       <Routes>
         <Route element={<Layout />}>
           {/* Public */}

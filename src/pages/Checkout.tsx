@@ -2,9 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
+import { Check, Minus, Plus, Trash2 } from 'lucide-react'
+import CouponBox from '../components/CouponBox'
 import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
+import DatePicker from '../components/ui/DatePicker'
+import Select from '../components/ui/Select'
 import SectionTitle from '../components/ui/SectionTitle'
+import { ListPageSkeleton, Skeleton } from '../components/ui/Skeleton'
 import StripedSection from '../components/ui/StripedSection'
 import { useAuth, type AppUser } from '../features/auth/AuthContext'
 import { useCart, type CartItem } from '../features/cart/CartContext'
@@ -71,9 +76,9 @@ export default function Checkout() {
       <StripedSection className="min-h-[60vh] px-4 py-10">
         <div className="mx-auto max-w-3xl">
           <SectionTitle as="h1">Checkout</SectionTitle>
-          <Card className="mt-6">
-            <p role="status">Loading your session…</p>
-          </Card>
+          <div className="mt-6">
+            <ListPageSkeleton tiles={0} rows={3} />
+          </div>
         </div>
       </StripedSection>
     )
@@ -99,7 +104,7 @@ function CheckoutFlow({
   orderPlaced: boolean
   onOrderPlaced: () => void
 }) {
-  const { items, photoVersion, setQuantity, remove, clear } = useCart()
+  const { items, coupon, discount, photoVersion, setQuantity, remove, clear } = useCart()
   const { profile, signOut } = useAuth()
   const { products, options } = useMenu()
   const nav = useNavigate()
@@ -319,7 +324,8 @@ function CheckoutFlow({
     [items, livePricing],
   )
 
-  const total = liveSubtotal + settings.delivery_fee
+  const effectiveDiscount = coupon ? Math.min(liveSubtotal, discount) : 0
+  const total = Math.max(0, liveSubtotal - effectiveDiscount) + settings.delivery_fee
 
   // Pincode check state
   const validPinFormat = /^[0-9]{6}$/.test(selectedPincode)
@@ -503,6 +509,7 @@ function CheckoutFlow({
           occasion_date: values.occasion_date || null,
           person_name: values.person_name?.trim() || null,
           notes: values.notes?.trim() || null,
+          coupon_code: coupon?.code ?? null,
           items: payloadItems,
         },
         p_idempotency_key: idempotencyKeyRef.current,
@@ -539,7 +546,13 @@ function CheckoutFlow({
           .then(() => {}, () => {})
       }
 
-      // 4. Clear cart & draft ONLY after server confirms the order
+      // 4. Snapshot receipt items, then clear cart & draft ONLY after server confirms
+      const receiptItems = items.map((i) => ({
+        name: `${i.name} (${weightLabel(i.weightKg)})`,
+        quantity: i.quantity,
+        price: livePricing.find((p) => p.id === i.id)?.unitPrice ?? i.unitPrice,
+        detail: i.egg === 'eggless' ? 'Eggless' : undefined,
+      }))
       onOrderPlaced()
       clearCheckoutDraft()
       clear()
@@ -547,7 +560,7 @@ function CheckoutFlow({
       // 5. Best-effort owner email notification through Edge Function
       void supabase.functions.invoke('notify-owner', { body: { order_id: order.id } }).catch(() => {})
 
-      nav(`/order/${order.id}/confirmed`, { state: { order }, replace: true })
+      nav(`/order/${order.id}/confirmed`, { state: { order, receiptItems }, replace: true })
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : 'Something went wrong.')
     } finally {
@@ -556,21 +569,21 @@ function CheckoutFlow({
     }
   }
 
-  const inputCls = 'min-h-[44px] w-full rounded-xl border border-ink/30 bg-white px-3 py-2 text-sm'
+  const inputCls = 'min-h-[44px] w-full rounded-xl border border-ink/20 bg-white px-3 py-2 text-sm focus:border-berry focus:outline-none'
 
   return (
     <StripedSection className="min-h-[65vh] px-4 py-8">
       <div className="mx-auto max-w-5xl">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <SectionTitle as="h1">Checkout</SectionTitle>
-          <span className="rounded-full bg-berry px-3 py-1 text-xs font-bold text-white">
+          <span className="rounded-full bg-berry px-3.5 py-1 text-xs font-bold text-white shadow-soft">
             Cash on Delivery
           </span>
         </div>
 
         {/* 3-Step Indicator */}
         <nav aria-label="Checkout steps" className="mt-5">
-          <ol className="grid grid-cols-3 gap-2">
+          <ol className="grid grid-cols-3 gap-2 rounded-full bg-berry/10 p-1.5">
             {STEPS.map((s) => {
               const active = step === s.id
               const completed = step > s.id
@@ -580,20 +593,20 @@ function CheckoutFlow({
                     type="button"
                     onClick={() => void handleStepClick(s.id)}
                     aria-current={active ? 'step' : undefined}
-                    className={`flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-full border-2 px-2 text-xs font-bold transition sm:text-sm ${
+                    className={`flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-full px-2 text-xs font-bold transition sm:text-sm ${
                       active
-                        ? 'border-berry bg-berry text-white shadow-soft'
+                        ? 'bg-berry text-white shadow-soft'
                         : completed
-                          ? 'border-berry bg-cream text-berry hover:bg-pink'
-                          : 'border-ink/20 bg-cream/70 text-ink/70 hover:bg-cream'
+                          ? 'bg-cream text-berry hover:bg-pink'
+                          : 'text-berry/75 hover:bg-cream/60'
                     }`}
                   >
                     <span
-                      className={`grid h-5 w-5 shrink-0 place-items-center rounded-full text-xs font-black ${
-                        active ? 'bg-white text-berry' : completed ? 'bg-berry text-white' : 'bg-ink/15 text-ink'
+                      className={`grid h-5 w-5 shrink-0 place-items-center rounded-full text-[11px] font-black ${
+                        active ? 'bg-white text-berry' : completed ? 'bg-berry text-white' : 'bg-berry/15 text-berry'
                       }`}
                     >
-                      {completed ? '✓' : s.id}
+                      {completed ? <Check size={12} strokeWidth={3} aria-hidden="true" /> : s.id}
                     </span>
                     <span className="truncate">{s.label}</span>
                   </button>
@@ -633,7 +646,7 @@ function CheckoutFlow({
                   </div>
 
                   {addressesLoading ? (
-                    <p role="status" className="text-xs text-ink/75">Loading saved addresses…</p>
+                    <Skeleton className="h-12 w-full rounded-xl" />
                   ) : addresses.length > 0 && (
                     <div className="grid gap-2">
                       <p className="text-xs font-bold uppercase tracking-wide text-ink/70">Saved addresses</p>
@@ -865,23 +878,43 @@ function CheckoutFlow({
 
                   <h3 className="mt-1 text-base font-black text-coral">Celebration details (optional)</h3>
                   <div className="grid gap-3 sm:grid-cols-3">
-                    <label className="grid gap-1 text-sm font-bold">
-                      Occasion
-                      <select {...register('occasion')} className={inputCls}>
-                        <option value="">Select…</option>
-                        {OCCASIONS.map((o) => (
-                          <option key={o} value={o}>{o}</option>
-                        ))}
-                      </select>
-                    </label>
+                    <div className="grid gap-1 text-sm font-bold">
+                      <span>Occasion</span>
+                      <Controller
+                        name="occasion"
+                        control={control}
+                        render={({ field }) => (
+                          <Select
+                            ariaLabel="Occasion"
+                            value={field.value ?? ''}
+                            onChange={field.onChange}
+                            options={[
+                              { value: '', label: 'Select…' },
+                              ...OCCASIONS.map((o) => ({ value: o, label: o })),
+                            ]}
+                          />
+                        )}
+                      />
+                    </div>
 
-                    <label className="grid gap-1 text-sm font-bold">
-                      Occasion date
-                      <input {...register('occasion_date')} type="date" className={inputCls} />
+                    <div className="grid gap-1 text-sm font-bold">
+                      <span>Occasion date</span>
+                      <Controller
+                        name="occasion_date"
+                        control={control}
+                        render={({ field }) => (
+                          <DatePicker
+                            ariaLabel="Occasion date"
+                            value={field.value ?? ''}
+                            onChange={field.onChange}
+                            placeholder="Optional"
+                          />
+                        )}
+                      />
                       {errors.occasion_date && (
                         <span className="text-xs text-berry">{errors.occasion_date.message}</span>
                       )}
-                    </label>
+                    </div>
 
                     <label className="grid gap-1 text-sm font-bold">
                       Person&apos;s name
@@ -1154,33 +1187,34 @@ function CheckoutFlow({
                     </div>
 
                     <div className="mt-2 flex items-center justify-between">
-                      <div className="inline-flex items-center gap-2 rounded-full border border-ink/20 bg-white px-2 py-0.5">
+                      <div className="inline-flex items-center gap-1 rounded-full border border-berry/20 bg-white px-1.5 py-0.5">
                         <button
                           type="button"
                           aria-label={`Decrease ${item.name} quantity`}
-                          className="min-h-[36px] min-w-[32px] font-bold text-berry"
+                          className="grid h-8 w-8 place-items-center rounded-full text-berry transition hover:bg-pink"
                           onClick={() =>
                             item.quantity <= 1 ? remove(item.id) : setQuantity(item.id, item.quantity - 1)
                           }
                         >
-                          −
+                          <Minus size={12} aria-hidden="true" />
                         </button>
-                        <span className="min-w-[1.5rem] text-center font-bold">{item.quantity}</span>
+                        <span className="min-w-[1.5rem] text-center text-xs font-black">{item.quantity}</span>
                         <button
                           type="button"
                           aria-label={`Increase ${item.name} quantity`}
-                          className="min-h-[36px] min-w-[32px] font-bold text-berry"
+                          className="grid h-8 w-8 place-items-center rounded-full text-berry transition hover:bg-pink"
                           onClick={() => setQuantity(item.id, item.quantity + 1)}
                         >
-                          +
+                          <Plus size={12} aria-hidden="true" />
                         </button>
                       </div>
                       <button
                         type="button"
-                        className="min-h-[36px] px-2 text-xs font-bold text-berry underline"
+                        aria-label={`Remove ${item.name}`}
+                        className="grid h-8 w-8 place-items-center rounded-full border border-berry/20 bg-white text-berry/75 transition hover:bg-pink hover:text-berry"
                         onClick={() => remove(item.id)}
                       >
-                        Remove
+                        <Trash2 size={13} aria-hidden="true" />
                       </button>
                     </div>
                   </li>
@@ -1188,11 +1222,21 @@ function CheckoutFlow({
               })}
             </ul>
 
+            <div className="mt-4 border-t border-ink/20 pt-3">
+              <CouponBox subtotal={liveSubtotal} />
+            </div>
+
             <dl className="mt-4 space-y-1 border-t border-ink/20 pt-3 text-sm">
               <div className="flex justify-between">
                 <dt>Subtotal</dt>
                 <dd className="font-bold">{inr(liveSubtotal)}</dd>
               </div>
+              {effectiveDiscount > 0 && coupon && (
+                <div className="flex justify-between text-berry">
+                  <dt>Discount ({coupon.code})</dt>
+                  <dd className="font-bold">-{inr(effectiveDiscount)}</dd>
+                </div>
+              )}
               <div className="flex justify-between">
                 <dt>Delivery fee</dt>
                 <dd className="font-bold">{inr(settings.delivery_fee)}</dd>

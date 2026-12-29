@@ -1,7 +1,12 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { motion } from 'framer-motion'
+import { CalendarOff, Check, Clock, MapPin, Plus, Sliders, Trash2, X } from 'lucide-react'
 import Button from '../../components/ui/Button'
 import Card from '../../components/ui/Card'
-import { formatDisplayDate } from '../../features/checkout/dates'
+import DatePicker from '../../components/ui/DatePicker'
+import { ListPageSkeleton } from '../../components/ui/Skeleton'
+import { formatDisplayDate, istDate } from '../../features/checkout/dates'
+import { readCache, writeCache } from '../../lib/cache'
 import { supabase } from '../../lib/supabase'
 
 interface BlockedRow {
@@ -9,20 +14,35 @@ interface BlockedRow {
   reason: string | null
 }
 
-export default function AdminSettings() {
-  const [capacity, setCapacity] = useState('5')
-  const [deliveryFee, setDeliveryFee] = useState('60')
-  const [eggless, setEggless] = useState('0')
-  const [pincodes, setPincodes] = useState('')
-  const [stdHours, setStdHours] = useState('48')
-  const [customHours, setCustomHours] = useState('72')
+const EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1]
 
-  const [blocked, setBlocked] = useState<BlockedRow[]>([])
+type SettingsCache = {
+  capacity: string
+  deliveryFee: string
+  eggless: string
+  pincodes: string
+  stdHours: string
+  customHours: string
+  blocked: BlockedRow[]
+}
+
+export default function AdminSettings() {
+  const cached = readCache<SettingsCache>('admin:settings')
+  const [tab, setTab] = useState<'store' | 'dates'>('store')
+  const [capacity, setCapacity] = useState(() => cached?.capacity ?? '5')
+  const [deliveryFee, setDeliveryFee] = useState(() => cached?.deliveryFee ?? '60')
+  const [eggless, setEggless] = useState(() => cached?.eggless ?? '0')
+  const [pincodes, setPincodes] = useState(() => cached?.pincodes ?? '')
+  const [stdHours, setStdHours] = useState(() => cached?.stdHours ?? '48')
+  const [customHours, setCustomHours] = useState(() => cached?.customHours ?? '72')
+
+  const [blocked, setBlocked] = useState<BlockedRow[]>(() => cached?.blocked ?? [])
   const [blockDate, setBlockDate] = useState('')
   const [blockReason, setBlockReason] = useState('')
 
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(!cached)
   const [saving, setSaving] = useState(false)
+  const [blocking, setBlocking] = useState(false)
   const [msg, setMsg] = useState('')
 
   useEffect(() => {
@@ -36,15 +56,31 @@ export default function AdminSettings() {
         client.from('blocked_dates').select('blocked_on,reason').order('blocked_on'),
       ])
       if (!alive) return
+      const nextBlocked = (b ?? []) as BlockedRow[]
       if (s) {
-        setCapacity(String(s.daily_capacity))
-        setDeliveryFee(String(s.delivery_fee))
-        setEggless(String(s.eggless_surcharge))
-        setPincodes((s.serviceable_pincodes ?? []).join(', '))
-        setStdHours(String(s.standard_lead_hours))
-        setCustomHours(String(s.custom_lead_hours))
+        const nextCap = String(s.daily_capacity)
+        const nextFee = String(s.delivery_fee)
+        const nextEgg = String(s.eggless_surcharge)
+        const nextPins = (s.serviceable_pincodes ?? []).join(', ')
+        const nextStd = String(s.standard_lead_hours)
+        const nextCst = String(s.custom_lead_hours)
+        setCapacity(nextCap)
+        setDeliveryFee(nextFee)
+        setEggless(nextEgg)
+        setPincodes(nextPins)
+        setStdHours(nextStd)
+        setCustomHours(nextCst)
+        writeCache('admin:settings', {
+          capacity: nextCap,
+          deliveryFee: nextFee,
+          eggless: nextEgg,
+          pincodes: nextPins,
+          stdHours: nextStd,
+          customHours: nextCst,
+          blocked: nextBlocked,
+        })
       }
-      setBlocked((b ?? []) as BlockedRow[])
+      setBlocked(nextBlocked)
       setLoading(false)
     })()
 
@@ -52,6 +88,15 @@ export default function AdminSettings() {
       alive = false
     }
   }, [])
+
+  const parsedPincodes = useMemo(
+    () =>
+      pincodes
+        .split(/[\s,]+/)
+        .map((s) => s.trim())
+        .filter(Boolean),
+    [pincodes],
+  )
 
   async function saveSettings(e: FormEvent) {
     e.preventDefault()
@@ -65,11 +110,7 @@ export default function AdminSettings() {
       setMsg('All numbers must be 0 or higher.')
       return
     }
-    const list = pincodes
-      .split(/[\s,]+/)
-      .map((s) => s.trim())
-      .filter(Boolean)
-    if (list.some((p) => !/^[0-9]{6}$/.test(p))) {
+    if (parsedPincodes.some((p) => !/^[0-9]{6}$/.test(p))) {
       setMsg('Every pincode must be 6 digits (e.g., 560001, 560002).')
       return
     }
@@ -82,7 +123,7 @@ export default function AdminSettings() {
         daily_capacity: cap,
         delivery_fee: fee,
         eggless_surcharge: egg,
-        serviceable_pincodes: list,
+        serviceable_pincodes: parsedPincodes,
         standard_lead_hours: std,
         custom_lead_hours: cst,
       })
@@ -93,12 +134,18 @@ export default function AdminSettings() {
 
   async function addBlockedDate(e: FormEvent) {
     e.preventDefault()
-    if (!supabase || !blockDate) return
+    if (!supabase || blocking) return
+    if (!blockDate) {
+      setMsg('Pick a date to block.')
+      return
+    }
     setMsg('')
+    setBlocking(true)
     const reason = blockReason.trim() || null
     const { error } = await supabase
       .from('blocked_dates')
       .upsert({ blocked_on: blockDate, reason }, { onConflict: 'blocked_on' })
+    setBlocking(false)
     if (error) {
       setMsg(error.message)
       return
@@ -110,7 +157,7 @@ export default function AdminSettings() {
     )
     setBlockDate('')
     setBlockReason('')
-    setMsg(`Blocked ${blockDate}.`)
+    setMsg(`Blocked ${formatDisplayDate(blockDate)}.`)
   }
 
   async function unblockDate(date: string) {
@@ -122,98 +169,199 @@ export default function AdminSettings() {
       return
     }
     setBlocked((prev) => prev.filter((d) => d.blocked_on !== date))
-    setMsg(`Unblocked ${date}.`)
+    setMsg(`Unblocked ${formatDisplayDate(date)}.`)
   }
 
-  const input = 'min-h-[44px] w-full rounded-xl border border-ink/25 bg-white px-3 text-sm'
+  const input = 'min-h-[42px] w-full rounded-xl border border-ink/20 bg-white px-3 text-sm focus:border-berry focus:outline-none'
 
-  if (loading) return <Card><p role="status">Loading settings…</p></Card>
+  if (loading) return <ListPageSkeleton tiles={0} rows={4} />
 
   return (
-    <div className="grid gap-6">
+    <div className="grid gap-5">
       {msg && (
-        <p role="status" className="rounded-xl bg-cream p-3 text-sm font-bold text-berry shadow-soft">
-          {msg}
-        </p>
+        <div role="status" className="flex items-center justify-between gap-2 rounded-2xl bg-cream px-4 py-3 text-sm font-bold text-berry shadow-soft">
+          <span>{msg}</span>
+          <button type="button" aria-label="Dismiss" onClick={() => setMsg('')} className="rounded-full p-1 hover:bg-pink">
+            <X size={15} />
+          </button>
+        </div>
       )}
 
-      <Card>
-        <h2 className="text-xl font-black text-coral">Bakery settings</h2>
-        <form onSubmit={saveSettings} className="mt-4 grid gap-4">
-          <div className="grid gap-3 sm:grid-cols-3">
-            <label className="grid gap-1 text-sm font-bold">
-              Daily capacity (orders/day)
-              <input type="number" min={0} className={input} value={capacity} onChange={(e) => setCapacity(e.target.value)} />
-            </label>
-            <label className="grid gap-1 text-sm font-bold">
-              Delivery fee (₹)
-              <input type="number" min={0} className={input} value={deliveryFee} onChange={(e) => setDeliveryFee(e.target.value)} />
-            </label>
-            <label className="grid gap-1 text-sm font-bold">
-              Eggless surcharge (₹)
-              <input type="number" min={0} className={input} value={eggless} onChange={(e) => setEggless(e.target.value)} />
-            </label>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="grid gap-1 text-sm font-bold">
-              Standard notice (hours)
-              <input type="number" min={0} className={input} value={stdHours} onChange={(e) => setStdHours(e.target.value)} />
-            </label>
-            <label className="grid gap-1 text-sm font-bold">
-              Custom/tiered notice (hours)
-              <input type="number" min={0} className={input} value={customHours} onChange={(e) => setCustomHours(e.target.value)} />
-            </label>
-          </div>
-
-          <label className="grid gap-1 text-sm font-bold">
-            Serviceable pincodes (comma-separated; leave empty to allow all)
-            <textarea
-              rows={2}
-              className="w-full rounded-xl border border-ink/25 bg-white p-3 text-sm"
-              placeholder="560001, 560002, 560003"
-              value={pincodes}
-              onChange={(e) => setPincodes(e.target.value)}
+      {/* Segmented Switcher */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="relative inline-grid grid-cols-2 rounded-full bg-berry/10 p-1" role="tablist" aria-label="Settings sections">
+          <span className="pointer-events-none absolute inset-y-1 left-1 w-[calc(50%-4px)]" aria-hidden="true">
+            <motion.span
+              className="block h-full rounded-full bg-berry shadow-soft"
+              initial={false}
+              animate={{ x: tab === 'store' ? '0%' : '100%' }}
+              transition={{ duration: 0.4, ease: EXPO }}
             />
-          </label>
+          </span>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'store'}
+            onClick={() => setTab('store')}
+            className={`relative z-[1] h-9 rounded-full px-4 text-xs font-bold transition-colors sm:text-sm ${
+              tab === 'store' ? 'text-white' : 'text-berry/80 hover:text-berry'
+            }`}
+          >
+            Store settings
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'dates'}
+            onClick={() => setTab('dates')}
+            className={`relative z-[1] h-9 rounded-full px-4 text-xs font-bold transition-colors sm:text-sm ${
+              tab === 'dates' ? 'text-white' : 'text-berry/80 hover:text-berry'
+            }`}
+          >
+            Blocked dates ({blocked.length})
+          </button>
+        </div>
+      </div>
 
-          <div>
-            <Button type="submit" disabled={saving}>
-              {saving ? 'Saving…' : 'Save settings'}
-            </Button>
-          </div>
-        </form>
-      </Card>
+      {tab === 'store' && (
+        <form onSubmit={(e) => void saveSettings(e)} className="grid gap-4">
+          <Card className="grid gap-4">
+            <div className="flex items-center gap-2 border-b border-ink/10 pb-3">
+              <Sliders size={16} className="text-berry" aria-hidden="true" />
+              <h2 className="text-lg font-black text-coral">Capacity &amp; pricing</h2>
+            </div>
 
-      <Card>
-        <h2 className="text-xl font-black text-coral">Blocked dates</h2>
-        <form onSubmit={addBlockedDate} className="mt-4 grid gap-2 sm:grid-cols-[170px_1fr_auto] sm:items-end">
-          <label className="grid gap-1 text-xs font-bold">
-            Date to block
-            <input type="date" required className={input} value={blockDate} onChange={(e) => setBlockDate(e.target.value)} />
-          </label>
-          <label className="grid gap-1 text-xs font-bold">
-            Reason (optional)
-            <input className={input} value={blockReason} onChange={(e) => setBlockReason(e.target.value)} placeholder="Holiday / sold out" />
-          </label>
-          <Button type="submit">Block date</Button>
-        </form>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <label className="grid gap-1 text-xs font-bold text-ink/80">
+                Daily capacity (orders/day)
+                <input type="number" min={0} className={input} value={capacity} onChange={(e) => setCapacity(e.target.value)} />
+              </label>
+              <label className="grid gap-1 text-xs font-bold text-ink/80">
+                Delivery fee (₹)
+                <input type="number" min={0} className={input} value={deliveryFee} onChange={(e) => setDeliveryFee(e.target.value)} />
+              </label>
+              <label className="grid gap-1 text-xs font-bold text-ink/80">
+                Eggless surcharge (₹)
+                <input type="number" min={0} className={input} value={eggless} onChange={(e) => setEggless(e.target.value)} />
+              </label>
+            </div>
+          </Card>
 
-        <ul className="mt-4 divide-y divide-ink/15">
-          {blocked.length === 0 && <li className="py-2 text-sm text-ink/70">No blocked dates.</li>}
-          {blocked.map((b) => (
-            <li key={b.blocked_on} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
-              <div>
-                <span className="font-bold">{formatDisplayDate(b.blocked_on)}</span>
-                {b.reason && <span className="ml-2 text-ink/75">({b.reason})</span>}
+          <Card className="grid gap-4">
+            <div className="flex items-center gap-2 border-b border-ink/10 pb-3">
+              <Clock size={16} className="text-berry" aria-hidden="true" />
+              <h2 className="text-lg font-black text-coral">Lead times</h2>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="grid gap-1 text-xs font-bold text-ink/80">
+                Standard notice (hours)
+                <input type="number" min={0} className={input} value={stdHours} onChange={(e) => setStdHours(e.target.value)} />
+              </label>
+              <label className="grid gap-1 text-xs font-bold text-ink/80">
+                Custom / tiered notice (hours)
+                <input type="number" min={0} className={input} value={customHours} onChange={(e) => setCustomHours(e.target.value)} />
+              </label>
+            </div>
+          </Card>
+
+          <Card className="grid gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink/10 pb-3">
+              <div className="flex items-center gap-2">
+                <MapPin size={16} className="text-berry" aria-hidden="true" />
+                <h2 className="text-lg font-black text-coral">Serviceable pincodes</h2>
               </div>
-              <Button type="button" variant="ghost" onClick={() => void unblockDate(b.blocked_on)}>
-                Remove
+              <span className="rounded-full bg-pink/70 px-3 py-0.5 text-[11px] font-bold text-berry">
+                {parsedPincodes.length === 0 ? 'All pincodes allowed' : `${parsedPincodes.length} active`}
+              </span>
+            </div>
+
+            <label className="grid gap-1.5 text-xs font-bold text-ink/80">
+              Comma-separated 6-digit pincodes (leave blank to deliver everywhere)
+              <textarea
+                rows={2}
+                className="w-full rounded-xl border border-ink/20 bg-white p-3 text-sm focus:border-berry focus:outline-none"
+                placeholder="560001, 560002, 560003"
+                value={pincodes}
+                onChange={(e) => setPincodes(e.target.value)}
+              />
+            </label>
+
+            <div>
+              <Button type="submit" disabled={saving}>
+                <Check size={15} className="mr-1.5" aria-hidden="true" />
+                {saving ? 'Saving…' : 'Save settings'}
               </Button>
-            </li>
-          ))}
-        </ul>
-      </Card>
+            </div>
+          </Card>
+        </form>
+      )}
+
+      {tab === 'dates' && (
+        <div className="grid gap-4">
+          <Card>
+            <div className="flex items-center gap-2 border-b border-ink/10 pb-3">
+              <CalendarOff size={16} className="text-berry" aria-hidden="true" />
+              <h2 className="text-lg font-black text-coral">Block a delivery date</h2>
+            </div>
+
+            <form onSubmit={(e) => void addBlockedDate(e)} className="mt-4 grid gap-3 sm:grid-cols-[200px_1fr_auto] sm:items-end">
+              <div className="grid gap-1 text-xs font-bold text-ink/80">
+                <span>Date *</span>
+                <DatePicker
+                  ariaLabel="Date to block"
+                  value={blockDate}
+                  onChange={setBlockDate}
+                  minDate={istDate()}
+                  placeholder="Pick date…"
+                />
+              </div>
+              <label className="grid gap-1 text-xs font-bold text-ink/80">
+                Reason (optional)
+                <input className={input} value={blockReason} onChange={(e) => setBlockReason(e.target.value)} placeholder="Holiday / sold out" />
+              </label>
+              <Button type="submit" disabled={blocking}>
+                <Plus size={15} className="mr-1" aria-hidden="true" />
+                {blocking ? 'Blocking…' : 'Block date'}
+              </Button>
+            </form>
+          </Card>
+
+          <Card>
+            <h2 className="border-b border-ink/10 pb-3 text-lg font-black text-coral">
+              Blocked dates ({blocked.length})
+            </h2>
+
+            {blocked.length === 0 ? (
+              <p className="py-6 text-center text-sm text-ink/65">No dates are currently blocked.</p>
+            ) : (
+              <ul className="divide-y divide-ink/10">
+                {blocked.map((b) => (
+                  <li key={b.blocked_on} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-bold text-ink">{formatDisplayDate(b.blocked_on)}</span>
+                      {b.reason && (
+                        <span className="rounded-full bg-pink/70 px-2.5 py-0.5 text-xs font-bold text-berry">
+                          {b.reason}
+                        </span>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void unblockDate(b.blocked_on)}
+                      aria-label={`Unblock ${b.blocked_on}`}
+                      className="inline-flex h-8 items-center gap-1 rounded-full border border-berry/20 bg-white px-3 text-xs font-bold text-berry transition hover:bg-pink"
+                    >
+                      <Trash2 size={12} aria-hidden="true" />
+                      Remove
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        </div>
+      )}
     </div>
   )
 }

@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { AnimatePresence, motion } from 'framer-motion'
+import { ArrowRight, Minus, Pencil, Plus, ShoppingBag, Sparkles, Trash2 } from 'lucide-react'
+import CouponBox from '../components/CouponBox'
 import Button, { ButtonLink } from '../components/ui/Button'
 import Card from '../components/ui/Card'
 import SectionTitle from '../components/ui/SectionTitle'
@@ -26,7 +29,7 @@ function PhotoThumb({ itemId }: { itemId: string; photoVersion: number }) {
 }
 
 export default function Cart() {
-  const { items, subtotal, photoVersion, setQuantity, remove, updateItem, restoreItem } = useCart()
+  const { items, subtotal, coupon, discount, photoVersion, setQuantity, remove, updateItem, restoreItem } = useCart()
   const { user, needsProfile, openLogin } = useAuth()
   const menu = useMenu()
   const nav = useNavigate()
@@ -140,7 +143,8 @@ export default function Cart() {
   }
 
   const hasUnavailable = availability.unavailableIds.size > 0
-  const total = subtotal + (items.length > 0 ? deliveryFee : 0)
+  const effectiveDiscount = coupon ? Math.min(subtotal, discount) : 0
+  const total = Math.max(0, subtotal - effectiveDiscount) + (items.length > 0 ? deliveryFee : 0)
 
   return (
     <StripedSection className="min-h-[65vh] px-4 py-8">
@@ -179,108 +183,143 @@ export default function Cart() {
         )}
 
         {items.length === 0 ? (
-          <Card className="mt-6 text-center">
-            <p className="text-lg">Your cart is empty.</p>
-            <p className="mt-1 text-sm text-ink/75">Pick a cake from our menu or design your own.</p>
+          <Card className="mt-6 py-10 text-center">
+            <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-pink text-berry">
+              <ShoppingBag size={24} aria-hidden="true" />
+            </span>
+            <p className="mt-4 text-lg font-black text-ink">Your cart is empty.</p>
+            <p className="mt-1 text-sm text-ink/70">Pick a cake from our menu or design your own.</p>
             <div className="mt-5 flex flex-wrap justify-center gap-3">
               <ButtonLink to="/menu">See the menu</ButtonLink>
-              <ButtonLink to="/builder" variant="ghost">Build your cake</ButtonLink>
+              <ButtonLink to="/builder" variant="ghost">
+                <Sparkles size={14} className="mr-1.5" aria-hidden="true" />
+                Build your cake
+              </ButtonLink>
             </div>
           </Card>
         ) : (
           <Card className="mt-6 grid gap-4">
-            <ul className="divide-y divide-ink/15">
-              {items.map((item) => {
-                const isBad = availability.unavailableIds.has(item.id)
-                const optSummary = Object.entries(item.options ?? {})
-                  .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : v}`)
-                  .join(' · ')
-                return (
-                  <li key={item.id} className="grid gap-3 py-4 text-sm">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-start gap-3">
-                        <PhotoThumb itemId={item.id} photoVersion={photoVersion} />
-                        <div>
-                          <p className="font-black text-coral">
-                            {item.name} · {weightLabel(item.weightKg)}
-                          </p>
-                          <p className="text-xs text-ink/80">
-                            {item.egg === 'eggless' ? 'Eggless' : 'With egg'}
-                            {optSummary ? ` · ${optSummary}` : ''}
-                          </p>
-                          {item.message && (
+            <ul className="grid gap-3">
+              <AnimatePresence initial={false}>
+                {items.map((item) => {
+                  const isBad = availability.unavailableIds.has(item.id)
+                  const optSummary = Object.entries(item.options ?? {})
+                    .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : v}`)
+                    .join(' · ')
+                  return (
+                    <motion.li
+                      key={item.id}
+                      layout
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, scale: 0.96 }}
+                      transition={{ duration: 0.18 }}
+                      className="grid gap-3 rounded-2xl border border-ink/10 bg-pink/25 p-3.5 text-sm"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-start gap-3">
+                          <PhotoThumb itemId={item.id} photoVersion={photoVersion} />
+                          <div>
+                            <p className="font-black text-coral">
+                              {item.name} · {weightLabel(item.weightKg)}
+                            </p>
                             <p className="text-xs text-ink/80">
-                              Message: “{item.message}”{item.messageColour ? ` (${item.messageColour})` : ''}
+                              {item.egg === 'eggless' ? 'Eggless' : 'With egg'}
+                              {optSummary ? ` · ${optSummary}` : ''}
                             </p>
-                          )}
-                          {item.notes && <p className="text-xs text-ink/75">{item.notes}</p>}
-                          {(item.photoPath || item.photoName) && (
-                            <p className="mt-1 text-xs font-bold text-berry">
-                              {item.photoPath
-                                ? `Photo uploaded: ${item.photoName ?? 'Reference'}`
-                                : `Reference photo saved: ${item.photoName}`}
-                            </p>
-                          )}
-                          {isBad && (
-                            <p className="mt-1 text-xs font-bold text-berry">
-                              Currently unavailable — please remove this item.
-                            </p>
-                          )}
+                            {item.message && (
+                              <p className="text-xs text-ink/80">
+                                Message: “{item.message}”{item.messageColour ? ` (${item.messageColour})` : ''}
+                              </p>
+                            )}
+                            {item.notes && <p className="text-xs text-ink/75">{item.notes}</p>}
+                            {(item.photoPath || item.photoName) && (
+                              <p className="mt-1 text-xs font-bold text-berry">
+                                {item.photoPath
+                                  ? `Photo uploaded: ${item.photoName ?? 'Reference'}`
+                                  : `Reference photo saved: ${item.photoName}`}
+                              </p>
+                            )}
+                            {isBad && (
+                              <p className="mt-1 text-xs font-bold text-berry">
+                                Currently unavailable — please remove this item.
+                              </p>
+                            )}
+                          </div>
+                        </div>
+
+                        <span className="shrink-0 font-black text-berry">
+                          {inr(item.unitPrice * item.quantity)}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="inline-flex items-center gap-1 rounded-full border border-berry/20 bg-white px-1.5 py-0.5">
+                          <button
+                            type="button"
+                            aria-label={`Decrease ${item.name} quantity`}
+                            className="grid h-8 w-8 place-items-center rounded-full text-berry transition hover:bg-pink"
+                            onClick={() =>
+                              item.quantity <= 1 ? handleRemove(item) : setQuantity(item.id, item.quantity - 1)
+                            }
+                          >
+                            <Minus size={13} aria-hidden="true" />
+                          </button>
+                          <span className="min-w-[1.5rem] text-center text-xs font-black">{item.quantity}</span>
+                          <button
+                            type="button"
+                            aria-label={`Increase ${item.name} quantity`}
+                            className="grid h-8 w-8 place-items-center rounded-full text-berry transition hover:bg-pink"
+                            onClick={() => setQuantity(item.id, item.quantity + 1)}
+                          >
+                            <Plus size={13} aria-hidden="true" />
+                          </button>
+                        </div>
+
+                        <div className="flex items-center gap-2 text-xs font-bold text-berry">
+                          <Link
+                            to={`/builder?edit=${encodeURIComponent(item.id)}`}
+                            className="inline-flex h-8 items-center gap-1 rounded-full border border-berry/20 bg-white px-3 transition hover:bg-pink"
+                          >
+                            <Pencil size={11} aria-hidden="true" />
+                            Edit
+                          </Link>
+                          <button
+                            type="button"
+                            onClick={() => handleRemove(item)}
+                            aria-label={`Remove ${item.name}`}
+                            className="grid h-8 w-8 place-items-center rounded-full border border-berry/20 bg-white text-berry/75 transition hover:bg-pink hover:text-berry"
+                          >
+                            <Trash2 size={13} aria-hidden="true" />
+                          </button>
                         </div>
                       </div>
-
-                      <span className="shrink-0 font-black text-berry">
-                        {inr(item.unitPrice * item.quantity)}
-                      </span>
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="inline-flex items-center gap-2 rounded-full border border-ink/20 bg-white px-2 py-0.5">
-                        <button
-                          type="button"
-                          aria-label={`Decrease ${item.name} quantity`}
-                          className="min-h-[36px] min-w-[28px] font-bold text-berry"
-                          onClick={() =>
-                            item.quantity <= 1 ? handleRemove(item) : setQuantity(item.id, item.quantity - 1)
-                          }
-                        >
-                          −
-                        </button>
-                        <span className="min-w-[1.25rem] text-center font-bold">{item.quantity}</span>
-                        <button
-                          type="button"
-                          aria-label={`Increase ${item.name} quantity`}
-                          className="min-h-[36px] min-w-[28px] font-bold text-berry"
-                          onClick={() => setQuantity(item.id, item.quantity + 1)}
-                        >
-                          +
-                        </button>
-                      </div>
-
-                      <div className="flex items-center gap-4 text-xs font-bold text-berry">
-                        <Link to={`/builder?edit=${encodeURIComponent(item.id)}`} className="underline">
-                          Edit in builder
-                        </Link>
-                        <button type="button" className="underline" onClick={() => handleRemove(item)}>
-                          Remove
-                        </button>
-                      </div>
-                    </div>
-                  </li>
-                )
-              })}
+                    </motion.li>
+                  )
+                })}
+              </AnimatePresence>
             </ul>
 
-            <dl className="space-y-1 border-t border-ink/15 pt-4 text-sm">
+            <div className="border-t border-ink/10 pt-4">
+              <CouponBox subtotal={subtotal} />
+            </div>
+
+            <dl className="space-y-1.5 border-t border-ink/10 pt-4 text-sm">
               <div className="flex justify-between">
-                <dt>Subtotal</dt>
+                <dt className="text-ink/75">Subtotal</dt>
                 <dd className="font-bold">{inr(subtotal)}</dd>
               </div>
+              {effectiveDiscount > 0 && coupon && (
+                <div className="flex justify-between text-berry">
+                  <dt>Discount ({coupon.code})</dt>
+                  <dd className="font-bold">-{inr(effectiveDiscount)}</dd>
+                </div>
+              )}
               <div className="flex justify-between">
-                <dt>Delivery fee</dt>
+                <dt className="text-ink/75">Delivery fee</dt>
                 <dd className="font-bold">{inr(deliveryFee)}</dd>
               </div>
-              <div className="flex justify-between border-t border-ink/15 pt-2 text-base font-black text-berry">
+              <div className="flex justify-between border-t border-ink/10 pt-2.5 text-base font-black text-berry">
                 <dt>Total (Cash on Delivery)</dt>
                 <dd>{inr(total)}</dd>
               </div>
@@ -296,6 +335,7 @@ export default function Cart() {
                 }}
               >
                 Proceed to checkout
+                <ArrowRight size={15} className="ml-1.5" aria-hidden="true" />
               </Button>
               <ButtonLink to="/menu" variant="ghost">Add more items</ButtonLink>
             </div>

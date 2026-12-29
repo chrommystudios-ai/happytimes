@@ -1,8 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
+import { AnimatePresence, motion } from 'framer-motion'
+import { Printer, X } from 'lucide-react'
 import Button, { ButtonLink } from '../components/ui/Button'
 import Card from '../components/ui/Card'
+import { ReceiptPrinter } from '../components/ui/receipt-printer'
 import SectionTitle from '../components/ui/SectionTitle'
+import { ListPageSkeleton } from '../components/ui/Skeleton'
 import StripedSection from '../components/ui/StripedSection'
 import LoginPanel from '../features/auth/LoginPanel'
 import { useAuth } from '../features/auth/AuthContext'
@@ -39,6 +43,16 @@ export default function Track() {
   const [confirmCancel, setConfirmCancel] = useState(false)
   const [cancelling, setCancelling] = useState(false)
   const [actionMsg, setActionMsg] = useState('')
+  const [showReceipt, setShowReceipt] = useState(false)
+
+  useEffect(() => {
+    if (!showReceipt) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowReceipt(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [showReceipt])
 
   const reqKey = supabase && user && id ? `${user.id}:${id}` : ''
   const loading = Boolean(reqKey && loadedKey !== reqKey)
@@ -147,9 +161,9 @@ export default function Track() {
         <SectionTitle as="h1">Track order</SectionTitle>
 
         {authLoading ? (
-          <Card className="mt-6">
-            <p role="status">Checking sign-in status…</p>
-          </Card>
+          <div className="mt-6">
+            <ListPageSkeleton tiles={0} rows={3} />
+          </div>
         ) : !user ? (
           <div className="mt-6">
             <LoginPanel
@@ -158,9 +172,9 @@ export default function Track() {
             />
           </div>
         ) : loading ? (
-          <Card className="mt-6">
-            <p role="status">Loading order details…</p>
-          </Card>
+          <div className="mt-6">
+            <ListPageSkeleton tiles={0} rows={3} />
+          </div>
         ) : error || !order ? (
           <Card className="mt-6 text-center">
             <p className="font-bold text-berry">{error || 'Order not found.'}</p>
@@ -245,7 +259,17 @@ export default function Track() {
             </Card>
 
             <Card>
-              <h2 className="text-lg font-black text-coral">Order details</h2>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-lg font-black text-coral">Order details</h2>
+                <button
+                  type="button"
+                  onClick={() => setShowReceipt(true)}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-full border border-berry/25 bg-white px-3.5 text-xs font-bold text-berry transition hover:bg-pink"
+                >
+                  <Printer size={13} aria-hidden="true" />
+                  View receipt
+                </button>
+              </div>
               <dl className="mt-3 grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
                 <div>
                   <dt className="font-bold text-ink/70">Placed</dt>
@@ -302,6 +326,12 @@ export default function Track() {
                   <dt>Subtotal</dt>
                   <dd>{inr(Number(order.subtotal))}</dd>
                 </div>
+                {Number(order.discount_amount ?? 0) > 0 && (
+                  <div className="flex justify-between text-berry">
+                    <dt>Discount{order.coupon_code ? ` (${order.coupon_code})` : ''}</dt>
+                    <dd className="font-bold">-{inr(Number(order.discount_amount))}</dd>
+                  </div>
+                )}
                 <div className="flex justify-between">
                   <dt>Delivery fee</dt>
                   <dd>{inr(Number(order.delivery_fee))}</dd>
@@ -312,6 +342,59 @@ export default function Track() {
                 </div>
               </dl>
             </Card>
+
+            <AnimatePresence>
+              {showReceipt && (
+                <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 pt-12 sm:items-center sm:pt-4">
+                  <motion.div
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    onClick={() => setShowReceipt(false)}
+                    className="fixed inset-0 bg-ink/45 backdrop-blur-sm"
+                  />
+                  <motion.div
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label={`Receipt for ${order.order_number}`}
+                    initial={{ opacity: 0, scale: 0.94, y: 16 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.96, y: 10 }}
+                    transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                    className="relative z-10 w-full max-w-[360px]"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setShowReceipt(false)}
+                      aria-label="Close receipt popup"
+                      className="absolute -right-2 -top-2 z-20 grid h-9 w-9 place-items-center rounded-full border border-berry/20 bg-cream text-berry shadow-soft transition hover:bg-pink"
+                    >
+                      <X size={16} aria-hidden="true" />
+                    </button>
+                    <ReceiptPrinter
+                      store="Happy Times"
+                      address="Fresh Cakes & Brownies · COD"
+                      orderNumber={order.order_number}
+                      slotLabel={formatSlot(order.time_slot)}
+                      date={formatDisplayDate(order.delivery_date)}
+                      customerName={order.customer_name}
+                      items={(order.order_items ?? []).map((item) => ({
+                        name: `${item.product_name} (${weightLabel(Number(item.weight_kg))})`,
+                        quantity: item.quantity,
+                        price: Number(item.unit_price),
+                        detail: item.egg === 'eggless' ? 'Eggless' : undefined,
+                      }))}
+                      subtotal={Number(order.subtotal)}
+                      discountAmount={Number(order.discount_amount ?? 0)}
+                      couponCode={order.coupon_code}
+                      deliveryFee={Number(order.delivery_fee)}
+                      total={Number(order.total)}
+                      autoPrint
+                    />
+                  </motion.div>
+                </div>
+              )}
+            </AnimatePresence>
 
             <div className="text-center">
               <ButtonLink to="/orders" variant="ghost">

@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import Button, { ButtonLink } from '../../components/ui/Button'
 import Card from '../../components/ui/Card'
+import SalesAnalytics from '../../components/ui/SalesAnalytics'
+import { DashboardSkeleton } from '../../components/ui/Skeleton'
 import { formatDisplayDate, formatSlot, istDate } from '../../features/checkout/dates'
 import { inr, weightLabel } from '../../features/menu/pricing'
 import {
@@ -9,6 +11,7 @@ import {
   type OrderRecord,
   type OrderStatus,
 } from '../../features/order/orderTypes'
+import { readCache, writeCache } from '../../lib/cache'
 import { supabase } from '../../lib/supabase'
 
 export interface AdminUserRow {
@@ -32,11 +35,14 @@ const PIPELINE: OrderStatus[] = [
   'cancelled',
 ]
 
+type DashCache = { orders: OrderRecord[]; users: AdminUserRow[]; dailyCap: number }
+
 export default function AdminDashboard() {
-  const [orders, setOrders] = useState<OrderRecord[]>([])
-  const [users, setUsers] = useState<AdminUserRow[]>([])
-  const [dailyCap, setDailyCap] = useState(5)
-  const [loading, setLoading] = useState(true)
+  const cached = readCache<DashCache>('admin:dashboard')
+  const [orders, setOrders] = useState<OrderRecord[]>(() => cached?.orders ?? [])
+  const [users, setUsers] = useState<AdminUserRow[]>(() => cached?.users ?? [])
+  const [dailyCap, setDailyCap] = useState(() => cached?.dailyCap ?? 5)
+  const [loading, setLoading] = useState(!cached)
   const [error, setError] = useState('')
   const [busyId, setBusyId] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
@@ -56,10 +62,14 @@ export default function AdminDashboard() {
         client.from('settings').select('daily_capacity').eq('id', 1).maybeSingle(),
       ])
       if (!alive) return
+      const nextOrders = oErr ? orders : ((o ?? []) as OrderRecord[])
+      const nextUsers = !uErr && Array.isArray(u) ? (u as AdminUserRow[]) : users
+      const nextCap = s ? Number(s.daily_capacity ?? 5) : dailyCap
       if (oErr) setError(oErr.message)
-      else setOrders((o ?? []) as OrderRecord[])
-      if (!uErr && Array.isArray(u)) setUsers(u as AdminUserRow[])
-      if (s) setDailyCap(Number(s.daily_capacity ?? 5))
+      else setOrders(nextOrders)
+      if (!uErr && Array.isArray(u)) setUsers(nextUsers)
+      if (s) setDailyCap(nextCap)
+      if (!oErr) writeCache('admin:dashboard', { orders: nextOrders, users: nextUsers, dailyCap: nextCap })
       setLoading(false)
     }
     void loadAll()
@@ -143,13 +153,7 @@ export default function AdminDashboard() {
     }
   }
 
-  if (loading) {
-    return (
-      <Card>
-        <p role="status">Loading dashboard…</p>
-      </Card>
-    )
-  }
+  if (loading) return <DashboardSkeleton />
 
   if (error) {
     return (
@@ -169,53 +173,20 @@ export default function AdminDashboard() {
         </p>
       )}
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <Card className="!p-4">
-          <p className="text-xs font-bold uppercase text-ink/60">New orders</p>
-          <p className="mt-1 text-2xl font-black text-coral">{summary.newOrders.length}</p>
-          <p className="mt-1 text-[11px] text-ink/70">Needs confirmation</p>
-        </Card>
-
-        <Card className="!p-4">
-          <p className="text-xs font-bold uppercase text-ink/60">Today&apos;s load</p>
-          <p className="mt-1 text-2xl font-black text-berry">
-            {summary.todayCount} <span className="text-sm font-normal text-ink/60">/ {dailyCap}</span>
-          </p>
-          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-pink">
-            <div
-              className="h-full bg-berry"
-              style={{ width: `${Math.min(100, dailyCap ? (summary.todayCount / dailyCap) * 100 : 0)}%` }}
-            />
-          </div>
-        </Card>
-
-        <Card className="!p-4">
-          <p className="text-xs font-bold uppercase text-ink/60">Active orders</p>
-          <p className="mt-1 text-2xl font-black text-berry">{summary.activeCount}</p>
-          <p className="mt-1 text-[11px] text-ink/70">In kitchen / delivery</p>
-        </Card>
-
-        <Card className="!p-4">
-          <p className="text-xs font-bold uppercase text-ink/60">Registered users</p>
-          <p className="mt-1 text-2xl font-black text-berry">{users.length}</p>
-          <p className="mt-1 text-[11px] text-ink/70">Customers &amp; admins</p>
-        </Card>
-
-        <Card className="col-span-2 !p-4 lg:col-span-1">
-          <p className="text-xs font-bold uppercase text-ink/60">Order value (COD)</p>
-          <p className="mt-1 text-2xl font-black text-berry">{inr(summary.revenue)}</p>
-          <p className="mt-1 text-[11px] text-ink/70">Delivered: {inr(summary.deliveredRevenue)}</p>
-        </Card>
-      </div>
+      <SalesAnalytics orders={orders} dailyCap={dailyCap} onNotice={setNotice} />
 
       {/* Status pipeline overview */}
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-black text-coral">Order pipeline</h2>
-          <ButtonLink to="/admin/orders" variant="ghost">
-            All orders ({orders.length})
-          </ButtonLink>
+          <div className="flex flex-wrap gap-2">
+            <ButtonLink to="/admin/coupons" variant="ghost">
+              Create coupons
+            </ButtonLink>
+            <ButtonLink to="/admin/orders" variant="ghost">
+              All orders ({orders.length})
+            </ButtonLink>
+          </div>
         </div>
         <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
           {PIPELINE.map((st) => (

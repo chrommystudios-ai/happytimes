@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
 import Card from '../../components/ui/Card'
 import SectionTitle from '../../components/ui/SectionTitle'
+import { ListPageSkeleton } from '../../components/ui/Skeleton'
 import StripedSection from '../../components/ui/StripedSection'
 import { useAuth } from './AuthContext'
 import LoginPanel from './LoginPanel'
@@ -12,13 +13,9 @@ export default function RequireAuth({ children }: { children: ReactNode }) {
 
   if (loading || (user && profileLoading)) {
     return (
-      <StripedSection className="min-h-[60vh] px-4 py-10">
-        <div className="mx-auto max-w-lg">
-          <Card>
-            <p role="status" className="text-center">
-              Checking your session…
-            </p>
-          </Card>
+      <StripedSection className="min-h-[60vh] px-4 py-8">
+        <div className="mx-auto max-w-3xl">
+          <ListPageSkeleton tiles={0} rows={3} />
         </div>
       </StripedSection>
     )

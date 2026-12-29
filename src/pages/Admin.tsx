@@ -2,9 +2,11 @@ import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
 import { ButtonLink } from '../components/ui/Button'
 import Card from '../components/ui/Card'
 import SectionTitle from '../components/ui/SectionTitle'
+import { DashboardSkeleton } from '../components/ui/Skeleton'
 import StripedSection from '../components/ui/StripedSection'
 import LoginPanel from '../features/auth/LoginPanel'
 import { useAuth } from '../features/auth/AuthContext'
+import AdminCoupons from './admin/AdminCoupons'
 import AdminDashboard from './admin/AdminDashboard'
 import AdminMenu from './admin/AdminMenu'
 import AdminOrders from './admin/AdminOrders'
@@ -25,9 +27,9 @@ export default function Admin() {
         <SectionTitle as="h1">Admin dashboard</SectionTitle>
 
         {authLoading || adminLoading ? (
-          <Card className="mt-6">
-            <p role="status">Checking admin access…</p>
-          </Card>
+          <div className="mt-6">
+            <DashboardSkeleton />
+          </div>
         ) : !user ? (
           <div className="mx-auto mt-6 max-w-lg">
             <Card>
@@ -65,6 +67,9 @@ export default function Admin() {
                 <NavLink to="/admin/menu" className={tabClass}>
                   Menu &amp; options
                 </NavLink>
+                <NavLink to="/admin/coupons" className={tabClass}>
+                  Coupons
+                </NavLink>
                 <NavLink to="/admin/settings" className={tabClass}>
                   Settings &amp; dates
                 </NavLink>
@@ -84,6 +89,7 @@ export default function Admin() {
               <Route path="orders" element={<AdminOrders />} />
               <Route path="users" element={<AdminUsers />} />
               <Route path="menu" element={<AdminMenu />} />
+              <Route path="coupons" element={<AdminCoupons />} />
               <Route path="settings" element={<AdminSettings />} />
               <Route path="*" element={<Navigate to="/admin" replace />} />
             </Routes>

@@ -17,8 +17,9 @@ export default function CakePreview({ shape, tiers, colour, chocolate, toppings,
   const heart = shape === 'Heart'
   const square = shape === 'Square'
   const layers = Array.from({ length: tiers })
+  const minY = heart ? 18 : Math.max(0, 175 - (tiers - 1) * 55 - (candles ? 56 : 20))
   return (
-    <svg viewBox="0 0 240 220" role="img" aria-label={`${tiers} tier ${shape} cake preview`} className="mx-auto w-full max-w-xs">
+    <svg viewBox={`0 ${minY} 240 ${220 - minY}`} role="img" aria-label={`${tiers} tier ${shape} cake preview`} className="mx-auto w-full max-w-[260px]">
       <ellipse cx="120" cy="205" rx="105" ry="10" fill="#F6F3EE" />
       {layers.map((_, i) => {
         const w = 150 - i * 36

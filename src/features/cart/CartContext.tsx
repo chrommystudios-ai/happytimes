@@ -9,6 +9,7 @@ import {
   removePendingPhoto,
   setPendingPhoto,
 } from './photoStore'
+import { validateCouponCode, type AppliedCoupon } from './coupons'
 
 export interface CartItem {
   id: string
@@ -34,11 +35,16 @@ interface CartValue {
   items: CartItem[]
   count: number
   subtotal: number
+  coupon: AppliedCoupon | null
+  discount: number
+  setCoupon: (coupon: AppliedCoupon | null) => void
   photoVersion: number
+  lastAdded: { seq: number; name: string; weightKg: number } | null
+  dismissAdded: () => void
   drawerOpen: boolean
   openDrawer: () => void
   closeDrawer: () => void
-  add: (item: Omit<CartItem, 'id'>, openMiniCart?: boolean) => string
+  add: (item: Omit<CartItem, 'id'>, showToast?: boolean) => string
   updateItem: (id: string, patch: Partial<Omit<CartItem, 'id'>>) => void
   restoreItem: (item: CartItem, photo?: File) => void
   remove: (id: string) => void
@@ -47,6 +53,7 @@ interface CartValue {
 }
 
 const KEY = 'happytimes.cart.v1'
+const COUPON_KEY = 'happytimes.coupon.v1'
 const CartContext = createContext<CartValue | null>(null)
 
 function load(): CartItem[] {
@@ -56,6 +63,19 @@ function load(): CartItem[] {
     return Array.isArray(parsed) ? (parsed as CartItem[]) : []
   } catch {
     return []
+  }
+}
+
+function loadCoupon(): AppliedCoupon | null {
+  try {
+    const raw = localStorage.getItem(COUPON_KEY)
+    const parsed: unknown = raw ? JSON.parse(raw) : null
+    if (parsed && typeof parsed === 'object' && 'code' in parsed) {
+      return parsed as AppliedCoupon
+    }
+    return null
+  } catch {
+    return null
   }
 }
 
@@ -75,8 +95,11 @@ function itemSignature(item: Omit<CartItem, 'id'>): string {
 export function CartProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth()
   const [items, setItems] = useState<CartItem[]>(load)
+  const [coupon, setCouponState] = useState<AppliedCoupon | null>(loadCoupon)
   const [photoVersion, setPhotoVersion] = useState(0)
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const [lastAdded, setLastAdded] = useState<{ seq: number; name: string; weightKg: number } | null>(null)
+  const addedTimerRef = useRef<number | null>(null)
   const uploadingRef = useRef<Set<string>>(new Set())
 
   // Hydrate any reference photos persisted in IndexedDB across refresh / OAuth redirect
@@ -125,6 +148,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     const onLogout = () => {
       void clearPendingPhotos()
       setItems([])
+      setCouponState(null)
       setDrawerOpen(false)
     }
     window.addEventListener('happytimes:logout', onLogout)
@@ -134,6 +158,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
   // Keep cart in sync across multiple open browser tabs
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
+      if (e.key === COUPON_KEY) {
+        setCouponState(loadCoupon())
+        return
+      }
       if (e.key !== KEY) return
       const next = load()
       setItems(next)
@@ -151,10 +179,51 @@ export function CartProvider({ children }: { children: ReactNode }) {
     }
   }, [items])
 
+  useEffect(() => {
+    try {
+      if (coupon) localStorage.setItem(COUPON_KEY, JSON.stringify(coupon))
+      else localStorage.removeItem(COUPON_KEY)
+    } catch {
+      /* storage unavailable */
+    }
+  }, [coupon])
+
+  const subtotal = useMemo(
+    () => items.reduce((n, i) => n + i.unitPrice * i.quantity, 0),
+    [items],
+  )
+
+  const couponCode = coupon?.code
+  useEffect(() => {
+    if (!couponCode) return
+    let alive = true
+    if (items.length === 0) {
+      void Promise.resolve().then(() => {
+        if (alive) setCouponState(null)
+      })
+      return () => {
+        alive = false
+      }
+    }
+    void validateCouponCode(couponCode, subtotal).then((res) => {
+      if (!alive) return
+      if (res.valid) setCouponState(res.coupon)
+      else setCouponState(null)
+    })
+    return () => {
+      alive = false
+    }
+  }, [couponCode, subtotal, items.length, uid])
+
+  const setCoupon = useCallback((next: AppliedCoupon | null) => {
+    setCouponState(next)
+  }, [])
+
   const openDrawer = useCallback(() => setDrawerOpen(true), [])
   const closeDrawer = useCallback(() => setDrawerOpen(false), [])
+  const dismissAdded = useCallback(() => setLastAdded(null), [])
 
-  const add = useCallback((item: Omit<CartItem, 'id'>, openMiniCart = true) => {
+  const add = useCallback((item: Omit<CartItem, 'id'>, showToast = true) => {
     const sig = itemSignature(item)
     const hasCustomPhoto = Boolean(item.photoName || item.photoPath)
     let targetId = ''
@@ -177,7 +246,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
       return [...prev, { ...item, id: targetId }]
     })
 
-    if (openMiniCart) setDrawerOpen(true)
+    if (showToast) {
+      if (addedTimerRef.current) window.clearTimeout(addedTimerRef.current)
+      setLastAdded({ seq: Date.now() + Math.random(), name: item.name, weightKg: item.weightKg })
+      addedTimerRef.current = window.setTimeout(() => setLastAdded(null), 2600)
+    }
     return targetId
   }, [])
 
@@ -209,15 +282,23 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const clear = useCallback(() => {
     void clearPendingPhotos()
     setItems([])
+    setCouponState(null)
     setDrawerOpen(false)
   }, [])
+
+  const discount = coupon ? Math.min(subtotal, coupon.discountAmount) : 0
 
   const value = useMemo<CartValue>(
     () => ({
       items,
       count: items.reduce((n, i) => n + i.quantity, 0),
-      subtotal: items.reduce((n, i) => n + i.unitPrice * i.quantity, 0),
+      subtotal,
+      coupon,
+      discount,
+      setCoupon,
       photoVersion,
+      lastAdded,
+      dismissAdded,
       drawerOpen,
       openDrawer,
       closeDrawer,
@@ -228,7 +309,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       setQuantity,
       clear,
     }),
-    [items, photoVersion, drawerOpen, openDrawer, closeDrawer, add, updateItem, restoreItem, remove, setQuantity, clear],
+    [items, subtotal, coupon, discount, setCoupon, photoVersion, lastAdded, dismissAdded, drawerOpen, openDrawer, closeDrawer, add, updateItem, restoreItem, remove, setQuantity, clear],
   )
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>
 }

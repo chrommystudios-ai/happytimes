@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
+import { ArrowLeft, Check, Mail, Phone, User, X } from 'lucide-react'
 import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
 import SectionTitle from '../components/ui/SectionTitle'
@@ -35,41 +36,94 @@ export default function AccountProfile() {
     else setMsg('Profile updated.')
   }
 
-  const inputCls = 'min-h-[44px] w-full rounded-xl border border-ink/30 bg-white px-3.5 text-sm'
+  const inputCls =
+    'min-h-[44px] w-full rounded-xl border border-ink/20 bg-white pl-10 pr-3.5 text-sm focus:border-berry focus:outline-none'
 
   return (
     <StripedSection className="min-h-[65vh] px-4 py-8">
       <div className="mx-auto max-w-xl">
-        <Link to="/account" className="text-sm font-bold text-berry underline">
-          ← Back to account
+        <Link
+          to="/account"
+          className="inline-flex items-center gap-1.5 rounded-full bg-cream px-3.5 py-1.5 text-xs font-bold text-berry shadow-soft transition hover:bg-pink"
+        >
+          <ArrowLeft size={14} aria-hidden="true" />
+          Back to account
         </Link>
-        <div className="mt-3">
-          <SectionTitle as="h1">Profile</SectionTitle>
+
+        <div className="mt-4">
+          <SectionTitle as="h1">Manage account</SectionTitle>
         </div>
 
         <Card className="mt-6">
           <form onSubmit={(e) => void onSubmit(e)} className="grid gap-4">
-            <div className="text-sm">
-              <p className="font-bold text-ink/70">Google Email</p>
-              <p className="font-bold">{user?.email}</p>
+            <div className="flex items-center gap-3 rounded-2xl bg-pink/40 p-3.5 text-sm">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white text-berry shadow-soft">
+                <Mail size={16} aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-ink/65">Google Email</p>
+                <p className="truncate font-bold text-ink">{user?.email}</p>
+              </div>
             </div>
 
-            <label className="grid gap-1 text-sm font-bold">
+            <label className="grid gap-1.5 text-xs font-bold text-ink/80">
               Full name *
-              <input value={fullName} onChange={(e) => setFullName(e.target.value)} className={inputCls} />
+              <div className="relative">
+                <User
+                  size={15}
+                  className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-berry/65"
+                  aria-hidden="true"
+                />
+                <input
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  className={inputCls}
+                  placeholder="Your full name"
+                />
+              </div>
             </label>
 
-            <label className="grid gap-1 text-sm font-bold">
+            <label className="grid gap-1.5 text-xs font-bold text-ink/80">
               Mobile number *
-              <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} className={inputCls} />
+              <div className="relative">
+                <Phone
+                  size={15}
+                  className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-berry/65"
+                  aria-hidden="true"
+                />
+                <input
+                  type="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  className={inputCls}
+                  placeholder="9876543210"
+                />
+              </div>
             </label>
 
-            {msg && <p role="status" className="rounded-xl bg-pink/70 p-3 text-sm font-bold text-berry">{msg}</p>}
-            {err && <p role="alert" className="rounded-xl bg-pink p-3 text-sm font-bold text-berry">{err}</p>}
+            {msg && (
+              <div role="status" className="flex items-center justify-between gap-2 rounded-xl bg-[#DFF2E6] px-3.5 py-2.5 text-xs font-bold text-[#1D6B4A]">
+                <span>{msg}</span>
+                <button type="button" aria-label="Dismiss" onClick={() => setMsg('')}>
+                  <X size={14} />
+                </button>
+              </div>
+            )}
+            {err && (
+              <div role="alert" className="flex items-center justify-between gap-2 rounded-xl bg-[#FBE0DC] px-3.5 py-2.5 text-xs font-bold text-[#A2293E]">
+                <span>{err}</span>
+                <button type="button" aria-label="Dismiss" onClick={() => setErr('')}>
+                  <X size={14} />
+                </button>
+              </div>
+            )}
 
-            <Button type="submit" disabled={busy}>
-              {busy ? 'Saving…' : 'Save changes'}
-            </Button>
+            <div className="pt-1">
+              <Button type="submit" disabled={busy}>
+                <Check size={15} className="mr-1.5" aria-hidden="true" />
+                {busy ? 'Saving…' : 'Save changes'}
+              </Button>
+            </div>
           </form>
         </Card>
       </div>

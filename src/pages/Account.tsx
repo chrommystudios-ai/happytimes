@@ -1,4 +1,6 @@
-import Button, { ButtonLink } from '../components/ui/Button'
+import { Link } from 'react-router-dom'
+import { ChevronRight, LayoutDashboard, LogOut, MapPin, Package, UserCog } from 'lucide-react'
+import { ButtonLink } from '../components/ui/Button'
 import Card from '../components/ui/Card'
 import SectionTitle from '../components/ui/SectionTitle'
 import StripedSection from '../components/ui/StripedSection'
@@ -6,58 +8,124 @@ import { useAuth } from '../features/auth/AuthContext'
 
 export default function Account() {
   const { user, profile, isAdmin, signOut } = useAuth()
+  const displayName = profile?.full_name || user?.fullName || 'Happy Times Customer'
+  const initials = displayName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase())
+    .join('') || 'HT'
+
+  const links = [
+    {
+      to: '/account/orders',
+      title: 'My orders',
+      desc: 'Track deliveries, reorder cakes, or cancel placed orders',
+      icon: Package,
+    },
+    {
+      to: '/account/addresses',
+      title: 'Saved addresses',
+      desc: 'Manage delivery locations and your default address',
+      icon: MapPin,
+    },
+    {
+      to: '/account/profile',
+      title: 'Manage account',
+      desc: 'Update your full name and mobile contact number',
+      icon: UserCog,
+    },
+  ]
 
   return (
     <StripedSection className="min-h-[65vh] px-4 py-8">
       <div className="mx-auto max-w-2xl">
         <SectionTitle as="h1">My account</SectionTitle>
 
-        <Card className="mt-6 grid gap-5">
-          <div className="flex flex-wrap items-start justify-between gap-2 border-b border-ink/15 pb-4">
-            <div>
-              <p className="text-lg font-black text-coral">{profile?.full_name || 'Happy Times Customer'}</p>
-              <p className="text-sm text-ink/80">{user?.email}</p>
-              {profile?.phone && <p className="text-sm text-ink/80">{profile.phone}</p>}
+        <div className="mt-6 grid gap-5">
+          {/* Profile Banner */}
+          <Card className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex min-w-0 items-center gap-3.5">
+              <span
+                aria-hidden="true"
+                className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-berry text-lg font-black text-white shadow-soft"
+              >
+                {initials}
+              </span>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="truncate text-lg font-black text-ink">{displayName}</p>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                      isAdmin ? 'bg-berry text-white' : 'bg-pink text-berry'
+                    }`}
+                  >
+                    {isAdmin ? 'Admin' : 'Customer'}
+                  </span>
+                </div>
+                <p className="truncate text-sm text-ink/75">{user?.email}</p>
+                {profile?.phone && <p className="text-xs font-bold text-berry">{profile.phone}</p>}
+              </div>
             </div>
-            <span
-              className={`rounded-full px-3 py-1 text-xs font-bold ${
-                isAdmin ? 'bg-berry text-white' : 'bg-pink text-berry'
-              }`}
-            >
-              {isAdmin ? 'Admin' : 'Customer'}
-            </span>
-          </div>
 
+            <button
+              type="button"
+              onClick={() => void signOut()}
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-berry/25 bg-white px-3.5 text-xs font-bold text-berry transition hover:bg-pink"
+            >
+              <LogOut size={13} aria-hidden="true" />
+              Sign out
+            </button>
+          </Card>
+
+          {/* Admin Quick Card */}
           {isAdmin && (
-            <div className="rounded-xl border border-berry/25 bg-pink/60 p-4 text-sm">
-              <p className="font-black text-berry">Admin access verified</p>
-              <p className="mt-1 text-ink/80">
-                View new orders, customer list, baking statuses, menu prices, and blocked dates.
-              </p>
-              <ButtonLink to="/admin" className="mt-3 w-full">
-                Open Admin Dashboard
-              </ButtonLink>
+            <div className="rounded-[22px] bg-gradient-to-br from-berry to-[#7E1D2F] p-5 text-white shadow-soft">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-pink">
+                    <LayoutDashboard size={14} aria-hidden="true" /> Bakery Owner
+                  </p>
+                  <p className="mt-1 text-lg font-black">Admin dashboard ready</p>
+                  <p className="mt-0.5 text-xs text-pink/85">
+                    Manage sales analytics, orders, coupons, menu prices, and blocked dates.
+                  </p>
+                </div>
+                <ButtonLink to="/admin" variant="ghost" className="border-white/30 bg-white text-berry hover:bg-pink">
+                  Open Dashboard
+                </ButtonLink>
+              </div>
             </div>
           )}
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <ButtonLink to="/account/orders" variant={isAdmin ? 'ghost' : 'primary'} className="w-full">
-              My orders
-            </ButtonLink>
-            <ButtonLink to="/account/addresses" variant="ghost" className="w-full">
-              Saved addresses
-            </ButtonLink>
-            <ButtonLink to="/account/profile" variant="ghost" className="w-full">
-              Edit profile
-            </ButtonLink>
-          </div>
-
-          <div className="border-t border-ink/15 pt-3">
-            <Button type="button" variant="ghost" onClick={() => void signOut()}>
-              Logout &amp; clear browser cart
-            </Button>
-          </div>
-        </Card>
+          {/* Account Navigation Cards */}
+          <Card className="!p-2">
+            <ul className="divide-y divide-ink/10">
+              {links.map((item) => (
+                <li key={item.to}>
+                  <Link
+                    to={item.to}
+                    className="flex items-center justify-between gap-3 rounded-2xl p-3.5 transition hover:bg-pink/35"
+                  >
+                    <div className="flex min-w-0 items-center gap-3.5">
+                      <span
+                        aria-hidden="true"
+                        className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-pink text-berry"
+                      >
+                        <item.icon size={18} />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="font-black text-ink">{item.title}</p>
+                        <p className="truncate text-xs text-ink/70">{item.desc}</p>
+                      </div>
+                    </div>
+                    <ChevronRight size={17} className="shrink-0 text-berry/60" aria-hidden="true" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </div>
       </div>
     </StripedSection>
   )

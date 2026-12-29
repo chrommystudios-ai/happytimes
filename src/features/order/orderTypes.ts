@@ -60,6 +60,8 @@ export interface OrderRecord {
   notes: string | null
   is_custom: boolean
   payment_method: string
+  coupon_code?: string | null
+  discount_amount?: number
   subtotal: number
   delivery_fee: number
   total: number

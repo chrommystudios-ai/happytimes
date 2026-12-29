@@ -1,6 +1,9 @@
-import { Fragment, useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import { AnimatePresence, LayoutGroup, motion } from 'framer-motion'
+import { ArrowLeft, ArrowRight, Check, Sparkles } from 'lucide-react'
 import Button from '../components/ui/Button'
+import Select from '../components/ui/Select'
 import SectionTitle from '../components/ui/SectionTitle'
 import StripedSection from '../components/ui/StripedSection'
 import CakePreview from '../features/builder/CakePreview'
@@ -59,6 +62,8 @@ export default function Builder() {
   const [notes, setNotes] = useState(() => editing?.rawNotes ?? '')
   const [photo, setPhoto] = useState<File | null>(() => (editing ? getPendingPhoto(editing.id) ?? null : null))
   const [photoErr, setPhotoErr] = useState('')
+  const [justAdded, setJustAdded] = useState(false)
+  const addTimerRef = useRef<number | null>(null)
 
   const photoUrl = useMemo(() => (photo ? URL.createObjectURL(photo) : ''), [photo])
   useEffect(() => () => { if (photoUrl) URL.revokeObjectURL(photoUrl) }, [photoUrl])
@@ -99,7 +104,9 @@ export default function Builder() {
   const tiers = brownie ? 1 : Number((sel('tier')?.name ?? '1').charAt(0)) || 1
 
   const radio = (active: boolean) =>
-    `flex min-h-[44px] w-full items-center justify-between rounded-xl border-2 px-4 py-2 text-left ${active ? 'border-berry bg-pink font-bold' : 'border-ink/20 bg-cream'}`
+    `flex min-h-[46px] w-full items-center justify-between rounded-2xl border-2 px-4 py-2 text-left text-sm transition ${
+      active ? 'border-berry bg-pink/75 font-black text-berry shadow-soft' : 'border-ink/15 bg-white font-bold text-ink hover:border-berry/35 hover:bg-pink/25'
+    }`
 
   const optionList = (t: OptionType) => (
     <div className="grid gap-2" role="radiogroup" aria-label={TITLES[key]}>
@@ -157,16 +164,19 @@ export default function Builder() {
 
     const itemId = add(payload)
     if (photo) setPendingPhoto(itemId, photo)
+    setJustAdded(true)
+    if (addTimerRef.current) window.clearTimeout(addTimerRef.current)
+    addTimerRef.current = window.setTimeout(() => setJustAdded(false), 1200)
   }
 
   let body: React.ReactNode
   switch (key) {
     case 'flavour':
       body = (
-        <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Flavour">
+        <div className="grid gap-2 lg:grid-cols-2" role="radiogroup" aria-label="Flavour">
           {products.map((p) => (
             <button key={p.id} role="radio" aria-checked={p.id === product.id} className={radio(p.id === product.id)} onClick={() => setProductId(p.id)}>
-              <span className="truncate pr-2">{p.name}</span><span className="shrink-0 text-xs">{inr(p.p05)}+</span>
+              <span className="pr-2 leading-snug">{p.name}</span><span className="shrink-0 text-xs">{inr(p.p05)}+</span>
             </button>
           ))}
         </div>
@@ -225,12 +235,18 @@ export default function Builder() {
           <label className="grid gap-1">Message on the cake ({message.length}/30)
             <input maxLength={30} value={message} onChange={(e) => setMessage(e.target.value)} className="min-h-[44px] rounded-xl border border-ink/30 px-3" />
           </label>
-          <label className="grid gap-1">Icing colour for the message
-            <select value={msgColour} onChange={(e) => setMsgColour(e.target.value)} className="min-h-[44px] rounded-xl border border-ink/30 px-3">
-              <option value="">No preference</option>
-              {['White', 'Pink', 'Red', 'Chocolate', 'Blue', 'Gold'].map((c) => <option key={c}>{c}</option>)}
-            </select>
-          </label>
+          <div className="grid gap-1">
+            <span>Icing colour for the message</span>
+            <Select
+              ariaLabel="Icing colour for the message"
+              value={msgColour}
+              onChange={setMsgColour}
+              options={[
+                { value: '', label: 'No preference' },
+                ...['White', 'Pink', 'Red', 'Chocolate', 'Blue', 'Gold'].map((c) => ({ value: c, label: c })),
+              ]}
+            />
+          </div>
         </div>
       )
       break
@@ -268,38 +284,60 @@ export default function Builder() {
   const last = step >= steps.length - 1
   return (
     <StripedSection className="flex-1 px-4 py-8">
-      <div className="mx-auto max-w-4xl">
+      <div className="mx-auto w-full min-w-0 max-w-4xl">
         <SectionTitle as="h1">{editing ? 'Edit custom cake' : 'Cake builder'}</SectionTitle>
-        <p className="mt-2 text-center text-sm">
-          Step {Math.min(step + 1, steps.length)} of {steps.length}: <strong>{TITLES[key]}</strong>
-        </p>
-        <div className="mx-auto mt-2 h-2 max-w-xs overflow-hidden rounded-full bg-cream">
-          <div className="h-full bg-berry transition-[width]" style={{ width: `${((step + 1) / steps.length) * 100}%` }} />
+
+        <div className="mt-3 flex items-center justify-center gap-2 text-xs font-bold text-ink/75 sm:text-sm">
+          <span className="rounded-full bg-cream px-3 py-1 text-berry shadow-soft">
+            Step {Math.min(step + 1, steps.length)} of {steps.length}
+          </span>
+          <span>{TITLES[key]}</span>
+        </div>
+
+        <div className="mx-auto mt-3 h-2 max-w-xs overflow-hidden rounded-full bg-cream shadow-inner">
+          <motion.div
+            className="h-full rounded-full bg-berry"
+            initial={false}
+            animate={{ width: `${((step + 1) / steps.length) * 100}%` }}
+            transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+          />
         </div>
 
         {/* Clickable step rail */}
-        <div className="mt-4 flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Cake builder steps">
-          {steps.map((s, idx) => {
-            const active = idx === step
-            return (
-              <button
-                key={s}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setStep(idx)}
-                className={`min-h-[36px] shrink-0 rounded-full px-3 text-xs font-bold transition ${
-                  active ? 'bg-berry text-white shadow-soft' : 'bg-cream/90 text-berry hover:bg-pink'
-                }`}
-              >
-                {idx + 1}. {TITLES[s]}
-              </button>
-            )
-          })}
-        </div>
+        <LayoutGroup id="builder-steps">
+          <div className="no-scrollbar mt-4 flex w-full max-w-full min-w-0 gap-1.5 overflow-x-auto pb-1.5" role="tablist" aria-label="Cake builder steps">
+            {steps.map((s, idx) => {
+              const active = idx === step
+              return (
+                <button
+                  key={s}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setStep(idx)}
+                  className={`relative min-h-[36px] shrink-0 rounded-full px-3.5 text-xs font-bold transition-colors ${
+                    active ? 'text-white' : 'bg-cream/90 text-berry hover:bg-pink'
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="builder-step-pill"
+                      transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+                      className="absolute inset-0 rounded-full bg-berry shadow-soft"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span className="relative z-10">
+                    {idx + 1}. {TITLES[s]}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </LayoutGroup>
 
         <div className="mt-5 grid items-start gap-6 md:grid-cols-[0.85fr_1.15fr]">
-          <div className="rounded-card bg-cream p-4 shadow-soft sm:p-5 md:sticky md:top-24">
+          <div className="rounded-[24px] border border-berry/10 bg-cream p-5 shadow-soft md:sticky md:top-24">
             {!brownie && (
               <CakePreview
                 shape={sel('shape')?.name ?? 'Round'}
@@ -312,21 +350,56 @@ export default function Builder() {
               />
             )}
             {brownie && <p className="py-6 text-center font-script text-3xl text-coral sm:py-10">{product.name}</p>}
-            <p className="mt-3 text-center text-sm">Estimated price</p>
-            <p aria-live="polite" className="text-center text-3xl font-bold text-berry">{inr(unit)}</p>
-            <p className="text-center text-xs text-ink/70">Final price is confirmed on the server when you order.</p>
+            <div className="mt-4 rounded-2xl bg-pink/35 p-3 text-center">
+              <p className="text-xs font-bold uppercase tracking-wider text-ink/60">Estimated price</p>
+              <p aria-live="polite" className="mt-0.5 text-3xl font-black text-berry">{inr(unit)}</p>
+              <p className="mt-0.5 text-[11px] text-ink/65">Final price confirmed at checkout.</p>
+            </div>
           </div>
-          <div className="rounded-card bg-cream p-5 shadow-soft">
-            <h2 className="mb-3 text-xl font-black text-coral">{TITLES[key]}</h2>
-            {body}
-            <div className="mt-5 flex justify-between gap-3">
-              <Button variant="ghost" disabled={step === 0} onClick={() => setStep(step - 1)}>Back</Button>
+
+          <div className="rounded-[24px] border border-berry/10 bg-cream p-5 shadow-soft sm:p-6">
+            <h2 className="mb-4 flex items-center gap-2 text-xl font-black text-coral">
+              <Sparkles size={18} className="text-berry" aria-hidden="true" />
+              {TITLES[key]}
+            </h2>
+
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={key}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+              >
+                {body}
+              </motion.div>
+            </AnimatePresence>
+
+            <div className="mt-6 flex justify-between gap-3 border-t border-ink/10 pt-4">
+              <Button variant="ghost" disabled={step === 0} onClick={() => setStep(step - 1)}>
+                <ArrowLeft size={15} className="mr-1.5" aria-hidden="true" />
+                Back
+              </Button>
               {last ? (
-                <Button onClick={saveToCart}>
-                  {editing ? `Save changes · ${inr(unit)}` : `Add to cart · ${inr(unit)}`}
-                </Button>
+                <motion.div whileTap={{ scale: 0.96 }}>
+                  <Button onClick={saveToCart}>
+                    {editing ? (
+                      `Save changes · ${inr(unit)}`
+                    ) : justAdded ? (
+                      <>
+                        <Check size={16} className="mr-1.5" aria-hidden="true" />
+                        Added to cart!
+                      </>
+                    ) : (
+                      `Add to cart · ${inr(unit)}`
+                    )}
+                  </Button>
+                </motion.div>
               ) : (
-                <Button onClick={() => setStep(step + 1)}>Next</Button>
+                <Button onClick={() => setStep(step + 1)}>
+                  Next
+                  <ArrowRight size={15} className="ml-1.5" aria-hidden="true" />
+                </Button>
               )}
             </div>
           </div>

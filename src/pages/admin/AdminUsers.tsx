@@ -1,16 +1,34 @@
 import { useEffect, useMemo, useState } from 'react'
-import Button from '../../components/ui/Button'
+import { motion } from 'framer-motion'
+import { Search, Shield, ShieldCheck, X } from 'lucide-react'
 import Card from '../../components/ui/Card'
+import { ListPageSkeleton } from '../../components/ui/Skeleton'
 import { useAuth } from '../../features/auth/AuthContext'
 import { inr } from '../../features/menu/pricing'
 import { formatDateTimeIST } from '../../features/order/orderTypes'
+import { readCache, writeCache } from '../../lib/cache'
 import { supabase } from '../../lib/supabase'
 import type { AdminUserRow } from './AdminDashboard'
 
+const EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1]
+const ROLES = [
+  { id: 'all', label: 'All' },
+  { id: 'customer', label: 'Customers' },
+  { id: 'admin', label: 'Admins' },
+] as const
+
+function initialsOf(u: AdminUserRow): string {
+  const src = (u.full_name || u.email || 'U').trim()
+  const parts = src.split(/\s+/).filter(Boolean)
+  if (parts.length >= 2) return `${parts[0]![0]}${parts[1]![0]}`.toUpperCase()
+  return src.slice(0, 2).toUpperCase()
+}
+
 export default function AdminUsers() {
   const { user: currentUser } = useAuth()
-  const [users, setUsers] = useState<AdminUserRow[]>([])
-  const [loading, setLoading] = useState(true)
+  const cached = readCache<AdminUserRow[]>('admin:users')
+  const [users, setUsers] = useState<AdminUserRow[]>(() => cached ?? [])
+  const [loading, setLoading] = useState(!cached)
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
   const [roleFilter, setRoleFilter] = useState<'all' | 'customer' | 'admin'>('all')
@@ -23,13 +41,24 @@ export default function AdminUsers() {
     void supabase.rpc('admin_list_users').then(({ data, error: err }) => {
       if (!alive) return
       if (err) setError(err.message)
-      else setUsers((data ?? []) as AdminUserRow[])
+      else {
+        const list = (data ?? []) as AdminUserRow[]
+        setUsers(list)
+        writeCache('admin:users', list)
+      }
       setLoading(false)
     })
     return () => {
       alive = false
     }
   }, [])
+
+  const stats = useMemo(() => {
+    const admins = users.filter((u) => u.role === 'admin').length
+    const customers = users.length - admins
+    const totalSpent = users.reduce((sum, u) => sum + Number(u.total_spent), 0)
+    return { total: users.length, customers, admins, totalSpent }
+  }, [users])
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -62,92 +91,152 @@ export default function AdminUsers() {
     setNotice(`Updated ${u.email} to ${nextRole}.`)
   }
 
-  const chip = (active: boolean) =>
-    `min-h-[40px] rounded-full px-4 text-xs font-bold ${
-      active ? 'bg-berry text-white' : 'bg-cream text-berry shadow-soft'
-    }`
-
-  if (loading) return <Card><p role="status">Loading users…</p></Card>
+  if (loading) return <ListPageSkeleton tiles={3} rows={5} />
   if (error) return <Card><p role="alert" className="font-bold text-berry">{error}</p></Card>
+
+  const activeIdx = ROLES.findIndex((r) => r.id === roleFilter)
 
   return (
     <div className="grid gap-5">
-      <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-center">
-        <label className="block">
-          <span className="sr-only">Search users</span>
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by name, email, or phone"
-            className="min-h-[44px] w-full rounded-full border border-ink/25 bg-cream px-5 text-sm"
-          />
-        </label>
+      {notice && (
+        <div role="status" className="flex items-center justify-between gap-2 rounded-2xl bg-cream px-4 py-3 text-sm font-bold text-berry shadow-soft">
+          <span>{notice}</span>
+          <button type="button" aria-label="Dismiss" onClick={() => setNotice('')} className="rounded-full p-1 hover:bg-pink">
+            <X size={15} />
+          </button>
+        </div>
+      )}
 
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Filter users by role">
-          {(['all', 'customer', 'admin'] as const).map((r) => (
-            <button key={r} type="button" className={chip(roleFilter === r)} onClick={() => setRoleFilter(r)}>
-              {r === 'all' ? `All (${users.length})` : r === 'customer' ? 'Customers' : 'Admins'}
-            </button>
-          ))}
+      {/* Summary Tiles */}
+      <div className="grid grid-cols-3 gap-3">
+        <div className="rounded-[20px] border border-berry/10 bg-[#FFE6E2] p-4 shadow-soft">
+          <p className="text-xs font-bold text-ink/70">Total accounts</p>
+          <p className="mt-1 text-2xl font-black text-berry">{stats.total}</p>
+        </div>
+        <div className="rounded-[20px] border border-berry/10 bg-cream p-4 shadow-soft">
+          <p className="text-xs font-bold text-ink/70">Customers / Admins</p>
+          <p className="mt-1 text-2xl font-black text-berry">
+            {stats.customers} <span className="text-sm font-bold text-ink/55">/ {stats.admins}</span>
+          </p>
+        </div>
+        <div className="rounded-[20px] border border-berry/10 bg-[#FBEED3] p-4 shadow-soft">
+          <p className="text-xs font-bold text-ink/70">Lifetime spend</p>
+          <p className="mt-1 text-2xl font-black text-berry">{inr(stats.totalSpent)}</p>
         </div>
       </div>
 
-      {notice && (
-        <p role="status" className="rounded-xl bg-cream p-3 text-sm font-bold text-berry shadow-soft">
-          {notice}
-        </p>
-      )}
+      {/* Controls & Users List */}
+      <Card className="grid gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ink/10 pb-3">
+          <div className="relative inline-grid grid-cols-3 rounded-full bg-berry/10 p-1" role="tablist" aria-label="Filter users by role">
+            <span
+              className="pointer-events-none absolute inset-y-1 left-1 w-[calc((100%-8px)/3)]"
+              aria-hidden="true"
+            >
+              <motion.span
+                className="block h-full rounded-full bg-berry shadow-soft"
+                initial={false}
+                animate={{ x: `${activeIdx * 100}%` }}
+                transition={{ duration: 0.4, ease: EXPO }}
+              />
+            </span>
+            {ROLES.map((r) => (
+              <button
+                key={r.id}
+                type="button"
+                role="tab"
+                aria-selected={roleFilter === r.id}
+                onClick={() => setRoleFilter(r.id)}
+                className={`relative z-[1] h-8 rounded-full px-3.5 text-xs font-bold transition-colors ${
+                  roleFilter === r.id ? 'text-white' : 'text-berry/80 hover:text-berry'
+                }`}
+              >
+                {r.label}
+              </button>
+            ))}
+          </div>
 
-      {shown.length === 0 ? (
-        <Card><p>No users match your search.</p></Card>
-      ) : (
-        <div className="grid gap-3">
-          {shown.map((u) => {
-            const isSelf = u.id === currentUser?.id
-            return (
-              <Card key={u.id} className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-center">
-                <div className="text-sm">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="font-black text-coral">{u.full_name || 'No name yet'}</p>
+          <label className="relative min-w-[210px] flex-1 sm:max-w-xs">
+            <span className="sr-only">Search users</span>
+            <Search size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink/45" aria-hidden="true" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search name, email, or phone…"
+              className="h-10 w-full rounded-full border border-ink/15 bg-white pl-9 pr-4 text-sm focus:border-berry focus:outline-none"
+            />
+          </label>
+        </div>
+
+        {shown.length === 0 ? (
+          <p className="py-8 text-center text-sm text-ink/65">No users match your search.</p>
+        ) : (
+          <ul className="divide-y divide-ink/10">
+            {shown.map((u) => {
+              const isSelf = u.id === currentUser?.id
+              const isAdm = u.role === 'admin'
+              return (
+                <li
+                  key={u.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-2xl px-2 py-3 transition hover:bg-pink/25"
+                >
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
                     <span
-                      className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
-                        u.role === 'admin' ? 'bg-berry text-white' : 'bg-pink text-berry'
+                      aria-hidden="true"
+                      className={`grid h-10 w-10 shrink-0 place-items-center rounded-full text-xs font-black ${
+                        isAdm ? 'bg-berry text-white' : 'bg-pink text-berry'
                       }`}
                     >
-                      {u.role}
+                      {initialsOf(u)}
                     </span>
-                    {isSelf && <span className="text-xs font-bold text-ink/60">(You)</span>}
-                  </div>
-                  <p className="text-ink/80">
-                    {u.email}
-                    {u.phone ? ` · ${u.phone}` : ' · No phone yet'}
-                  </p>
-                  <p className="mt-1 text-xs text-ink/65">
-                    Joined {formatDateTimeIST(u.created_at)} · {u.order_count} orders · Total{' '}
-                    {inr(Number(u.total_spent))}
-                  </p>
-                </div>
 
-                <div>
-                  <Button
+                    <div className="min-w-0 text-sm">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="truncate font-black text-ink">{u.full_name || 'No name yet'}</p>
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                            isAdm ? 'bg-berry text-white' : 'bg-pink/80 text-berry'
+                          }`}
+                        >
+                          {u.role}
+                        </span>
+                        {isSelf && (
+                          <span className="rounded-full bg-ink/10 px-2 py-0.5 text-[11px] font-bold text-ink/70">
+                            You
+                          </span>
+                        )}
+                      </div>
+                      <p className="truncate text-xs text-ink/75">
+                        {u.email}
+                        {u.phone ? ` · ${u.phone}` : ' · No phone'}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-ink/60">
+                        Joined {formatDateTimeIST(u.created_at)} · {u.order_count} order{u.order_count === 1 ? '' : 's'} ·{' '}
+                        <strong className="text-berry">{inr(Number(u.total_spent))}</strong>
+                      </p>
+                    </div>
+                  </div>
+
+                  <button
                     type="button"
-                    variant="ghost"
                     disabled={isSelf || busyId === u.id}
                     onClick={() => void toggleRole(u)}
+                    className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-45 ${
+                      isAdm
+                        ? 'border-berry/25 bg-white text-berry hover:bg-pink'
+                        : 'border-berry/25 bg-pink/40 text-berry hover:bg-pink'
+                    }`}
                   >
-                    {busyId === u.id
-                      ? 'Updating…'
-                      : u.role === 'admin'
-                        ? 'Demote to customer'
-                        : 'Make admin'}
-                  </Button>
-                </div>
-              </Card>
-            )
-          })}
-        </div>
-      )}
+                    {isAdm ? <Shield size={13} aria-hidden="true" /> : <ShieldCheck size={13} aria-hidden="true" />}
+                    {busyId === u.id ? 'Updating…' : isAdm ? 'Demote to customer' : 'Make admin'}
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </Card>
     </div>
   )
 }

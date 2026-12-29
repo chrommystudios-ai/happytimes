@@ -1,18 +1,24 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { LayoutGroup, motion } from 'framer-motion'
+import { Check, Plus, Search, ShoppingBag, Sparkles } from 'lucide-react'
+import { ButtonLink } from '../components/ui/Button'
+import Card from '../components/ui/Card'
 import SectionTitle from '../components/ui/SectionTitle'
 import StripedSection from '../components/ui/StripedSection'
-import { ButtonLink } from '../components/ui/Button'
 import { useCart } from '../features/cart/CartContext'
-import { useMenu } from '../features/menu/useMenu'
 import { inr } from '../features/menu/pricing'
+import { useMenu } from '../features/menu/useMenu'
+
+const EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1]
 
 export default function Menu() {
   const { categories, products } = useMenu()
-  const { add } = useCart()
+  const { add, count } = useCart()
   const [q, setQ] = useState('')
   const [cat, setCat] = useState('all')
-  const [added, setAdded] = useState('')
+  const [justAddedKey, setJustAddedKey] = useState('')
+  const timerRef = useRef<number | null>(null)
 
   const shown = useMemo(
     () =>
@@ -20,93 +26,172 @@ export default function Menu() {
         .filter((c) => cat === 'all' || c.slug === cat)
         .map((c) => ({
           c,
-          items: products.filter((p) => p.category === c.slug && p.name.toLowerCase().includes(q.trim().toLowerCase())),
+          items: products.filter(
+            (p) => p.category === c.slug && p.name.toLowerCase().includes(q.trim().toLowerCase()),
+          ),
         }))
         .filter((g) => g.items.length),
     [categories, products, q, cat],
   )
 
-  const chip = (active: boolean) =>
-    `min-h-[44px] rounded-full px-4 text-sm font-bold ${active ? 'bg-berry text-white' : 'bg-cream text-berry'}`
+  function handleQuickAdd(p: (typeof products)[number], w: 1 | 0.5) {
+    const price = w === 1 ? p.p1 : p.p05
+    add({ cakeId: p.id, name: p.name, weightKg: w, unitPrice: price, quantity: 1 })
+    const key = `${p.id}:${w}`
+    setJustAddedKey(key)
+    if (timerRef.current) window.clearTimeout(timerRef.current)
+    timerRef.current = window.setTimeout(() => setJustAddedKey(''), 950)
+  }
 
   return (
     <StripedSection className="flex-1 px-4 py-8">
-      <div className="mx-auto max-w-3xl">
+      <div className="mx-auto w-full min-w-0 max-w-3xl">
         <SectionTitle as="h1">Our menu</SectionTitle>
 
-        <label className="mt-6 block">
-          <span className="sr-only">Search the menu</span>
-          <input
-            type="search"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Search cakes and brownies"
-            className="min-h-[44px] w-full rounded-full border border-ink/30 bg-cream px-5"
-          />
-        </label>
-        <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Filter by category">
-          <button type="button" className={chip(cat === 'all')} aria-pressed={cat === 'all'} onClick={() => setCat('all')}>
-            All
-          </button>
-          {categories.map((c) => (
-            <button
-              type="button"
-              key={c.slug}
-              className={chip(cat === c.slug)}
-              aria-pressed={cat === c.slug}
-              onClick={() => setCat(c.slug)}
-            >
-              {c.name}
-            </button>
-          ))}
-        </div>
-        <p role="status" className="mt-3 min-h-6 text-sm font-bold text-berry">{added}</p>
+        {/* Search & Category Filter */}
+        <div className="mt-6 grid gap-3">
+          <label className="relative block">
+            <span className="sr-only">Search the menu</span>
+            <Search
+              size={16}
+              className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-berry/60"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Search cakes and brownies…"
+              className="min-h-[46px] w-full rounded-full border border-berry/15 bg-cream pl-11 pr-5 text-sm shadow-soft focus:border-berry focus:outline-none"
+            />
+          </label>
 
-        {shown.length === 0 && <p className="mt-6 text-center">Nothing matches your search.</p>}
-
-        {shown.map(({ c, items }) => (
-          <section key={c.slug} className="mt-8 rounded-card bg-cream p-5 shadow-soft" aria-labelledby={`h-${c.slug}`}>
-            <h2 id={`h-${c.slug}`} className="text-center font-script text-3xl text-coral">{c.name}</h2>
-            <div className="mt-3 flex items-center gap-1.5 border-b border-ink/70 pb-1.5 text-xs font-bold uppercase tracking-wider">
-              <span className="flex-1">Flavour</span>
-              <span className="w-20 text-right">Per KG</span>
-              <span className="w-20 text-right">Half KG</span>
-            </div>
-            <ul>
-              {items.map((p) => (
-                <li key={p.id} className="flex items-center gap-1.5 border-b border-ink/15 py-1.5 last:border-b-0">
-                  <Link
-                    to={`/product/${p.slug}`}
-                    className="flex min-w-0 flex-1 items-baseline gap-1.5 pr-1 hover:text-berry hover:underline"
+          <LayoutGroup id="menu-cats">
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by category">
+              {[{ slug: 'all', name: 'All' }, ...categories].map((c) => {
+                const active = cat === c.slug
+                return (
+                  <button
+                    type="button"
+                    key={c.slug}
+                    aria-pressed={active}
+                    onClick={() => setCat(c.slug)}
+                    className={`relative min-h-[40px] rounded-full px-4 text-xs font-bold transition-colors sm:text-sm ${
+                      active ? 'text-white' : 'bg-cream text-berry shadow-soft hover:bg-pink'
+                    }`}
                   >
-                    <span aria-hidden="true" className="text-berry">•</span>
-                    <span>{p.name}</span>
-                  </Link>
-                  {([1, 0.5] as const).map((w) => (
-                    <button
-                      type="button"
-                      key={w}
-                      className="min-h-[44px] w-20 shrink-0 rounded-xl border border-berry/25 bg-pink/35 px-2 text-right font-bold text-berry transition hover:border-berry hover:bg-pink"
-                      aria-label={`Add ${p.name} ${w === 1 ? '1 kg' : 'half kg'} for ${inr(w === 1 ? p.p1 : p.p05)}`}
-                      onClick={() => {
-                        add({ cakeId: p.id, name: p.name, weightKg: w, unitPrice: w === 1 ? p.p1 : p.p05, quantity: 1 })
-                        setAdded(`Added ${p.name} (${w === 1 ? '1 kg' : '½ kg'}) to your cart`)
-                      }}
+                    {active && (
+                      <motion.span
+                        layoutId="menu-cat-pill"
+                        transition={{ duration: 0.35, ease: EXPO }}
+                        className="absolute inset-0 rounded-full bg-berry shadow-soft"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span className="relative z-10">{c.name}</span>
+                  </button>
+                )
+              })}
+            </div>
+          </LayoutGroup>
+        </div>
+
+        {shown.length === 0 ? (
+          <Card className="mt-6 text-center">
+            <p className="text-sm font-bold text-ink/70">Nothing matches your search.</p>
+          </Card>
+        ) : (
+          <div className="mt-6 grid gap-6">
+            {shown.map(({ c, items }) => (
+              <section
+                key={c.slug}
+                className="w-full min-w-0 overflow-hidden rounded-[24px] border border-berry/10 bg-cream p-3.5 shadow-soft sm:p-5"
+                aria-labelledby={`h-${c.slug}`}
+              >
+                <div className="flex items-center justify-between gap-2 border-b border-ink/10 pb-3">
+                  <h2 id={`h-${c.slug}`} className="min-w-0 truncate font-script text-2xl text-coral sm:text-3xl">
+                    {c.name}
+                  </h2>
+                  <span className="shrink-0 rounded-full bg-pink/70 px-3 py-0.5 text-xs font-bold text-berry">
+                    {items.length} item{items.length === 1 ? '' : 's'}
+                  </span>
+                </div>
+
+                <div className="mt-3 flex items-center gap-1.5 px-1 pb-1.5 text-[11px] font-black uppercase tracking-wider text-ink/55 sm:gap-2 sm:px-2">
+                  <span className="min-w-0 flex-1">Flavour</span>
+                  <span className="w-[74px] shrink-0 text-center sm:w-[88px]">1 kg</span>
+                  <span className="w-[74px] shrink-0 text-center sm:w-[88px]">½ kg</span>
+                </div>
+
+                <ul className="divide-y divide-ink/10">
+                  {items.map((p) => (
+                    <li
+                      key={p.id}
+                      className="flex items-center gap-1.5 rounded-2xl px-1 py-2 transition hover:bg-pink/25 sm:gap-2 sm:px-2"
                     >
-                      {inr(w === 1 ? p.p1 : p.p05)}
-                    </button>
+                      <Link
+                        to={`/product/${p.slug}`}
+                        className="min-w-0 flex-1 pr-1 hover:text-berry"
+                      >
+                        <span className="block truncate text-sm font-bold text-ink hover:text-berry hover:underline sm:text-base">
+                          {p.name}
+                        </span>
+                        {p.description && (
+                          <span className="mt-0.5 block truncate text-[11px] text-ink/60 sm:text-xs">{p.description}</span>
+                        )}
+                      </Link>
+
+                      {([1, 0.5] as const).map((w) => {
+                        const price = w === 1 ? p.p1 : p.p05
+                        const btnKey = `${p.id}:${w}`
+                        const isAdded = justAddedKey === btnKey
+                        return (
+                          <motion.button
+                            type="button"
+                            key={w}
+                            whileTap={{ scale: 0.92 }}
+                            className={`flex min-h-[40px] w-[74px] shrink-0 items-center justify-center gap-1 rounded-xl border px-1 text-xs font-black sm:min-h-[42px] sm:w-[88px] sm:text-sm ${
+                              isAdded
+                                ? 'border-berry bg-berry text-white shadow-soft'
+                                : 'border-berry/25 bg-pink/35 text-berry hover:border-berry hover:bg-pink'
+                            }`}
+                            aria-label={`Add ${p.name} ${w === 1 ? '1 kg' : 'half kg'} for ${inr(price)}`}
+                            onClick={() => handleQuickAdd(p, w)}
+                          >
+                            {isAdded ? (
+                              <span className="inline-flex items-center gap-1 text-white">
+                                <Check size={13} strokeWidth={3} aria-hidden="true" /> Added
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-0.5">
+                                <Plus size={11} className="opacity-70" aria-hidden="true" />
+                                {inr(price)}
+                              </span>
+                            )}
+                          </motion.button>
+                        )
+                      })}
+                    </li>
                   ))}
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
+                </ul>
+              </section>
+            ))}
+          </div>
+        )}
 
         <div className="mt-8 flex flex-wrap justify-center gap-3">
-          <ButtonLink to="/builder">Build a custom cake</ButtonLink>
-          <ButtonLink to="/cart" variant="ghost">View cart</ButtonLink>
+          <ButtonLink to="/builder">
+            <Sparkles size={15} className="mr-1.5" aria-hidden="true" />
+            Build a custom cake
+          </ButtonLink>
+          <ButtonLink to="/cart" variant="ghost">
+            <ShoppingBag size={15} className="mr-1.5" aria-hidden="true" />
+            View cart{count > 0 ? ` (${count})` : ''}
+          </ButtonLink>
         </div>
-        <p className="mt-4 text-center text-xs">Tap a price pill to add that size. Cash on Delivery.</p>
+        <p className="mt-4 text-center text-xs font-medium text-ink/65">
+          Tap any price pill to add directly to your cart · Cash on Delivery
+        </p>
       </div>
     </StripedSection>
   )
