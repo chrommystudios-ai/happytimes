@@ -3,7 +3,7 @@ import { Link, type LinkProps } from 'react-router-dom'
 
 type Variant = 'primary' | 'ghost'
 const base =
-  'inline-flex min-h-[44px] items-center justify-center rounded-full px-6 py-2 font-bold transition hover:-translate-y-0.5'
+  'inline-flex min-h-[44px] shrink-0 whitespace-nowrap items-center justify-center rounded-full px-6 py-2 font-bold transition hover:-translate-y-0.5'
 const variants: Record<Variant, string> = {
   primary: 'bg-berry text-white shadow-soft',
   ghost: 'border-2 border-berry bg-transparent text-berry',

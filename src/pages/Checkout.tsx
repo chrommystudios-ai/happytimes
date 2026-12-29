@@ -1086,14 +1086,14 @@ function CheckoutFlow({
                     </p>
                   )}
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                    <Button type="button" variant="ghost" onClick={() => setStep(2)} disabled={placing}>
+                  <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:items-center sm:justify-between">
+                    <Button type="button" variant="ghost" onClick={() => setStep(2)} disabled={placing} className="w-full sm:w-auto">
                       ← Back to schedule
                     </Button>
                     <Button
                       type="submit"
                       disabled={placing || isSubmitting || settingsLoading || offline}
-                      className="flex-1 sm:flex-initial"
+                      className="w-full sm:w-auto"
                     >
                       {placing || isSubmitting
                         ? 'Placing your order…'
