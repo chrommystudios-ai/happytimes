@@ -184,10 +184,10 @@ export default function AdminOrders() {
       )}
 
       {/* Summary Tiles */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="rounded-[20px] border border-berry/10 bg-[#FFE6E2] p-4 shadow-soft">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
+        <div className="rounded-[20px] border border-berry/10 bg-[#FFE6E2] p-3.5 shadow-soft sm:p-4">
           <p className="text-xs font-bold text-ink/70">Today&apos;s deliveries</p>
-          <p className="mt-1 text-2xl font-black text-berry">
+          <p className="mt-1 text-xl font-black text-berry sm:text-2xl">
             {stats.todayCount} <span className="text-sm font-bold text-ink/55">/ {dailyCap}</span>
           </p>
           <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-berry/15">
@@ -198,25 +198,25 @@ export default function AdminOrders() {
           </div>
         </div>
 
-        <div className="rounded-[20px] border border-berry/10 bg-[#FBEED3] p-4 shadow-soft">
+        <div className="rounded-[20px] border border-berry/10 bg-[#FBEED3] p-3.5 shadow-soft sm:p-4">
           <p className="text-xs font-bold text-ink/70">Pending confirm</p>
-          <p className="mt-1 text-2xl font-black text-berry">{stats.placedCount}</p>
+          <p className="mt-1 text-xl font-black text-berry sm:text-2xl">{stats.placedCount}</p>
         </div>
 
-        <div className="rounded-[20px] border border-berry/10 bg-cream p-4 shadow-soft">
+        <div className="rounded-[20px] border border-berry/10 bg-cream p-3.5 shadow-soft sm:p-4">
           <p className="text-xs font-bold text-ink/70">Active orders</p>
-          <p className="mt-1 text-2xl font-black text-berry">{stats.activeCount}</p>
+          <p className="mt-1 text-xl font-black text-berry sm:text-2xl">{stats.activeCount}</p>
         </div>
 
-        <div className="rounded-[20px] border border-berry/10 bg-[#FAD3D7] p-4 shadow-soft">
+        <div className="rounded-[20px] border border-berry/10 bg-[#FAD3D7] p-3.5 shadow-soft sm:p-4">
           <p className="text-xs font-bold text-ink/70">Order value (COD)</p>
-          <p className="mt-1 text-2xl font-black text-berry">{inr(stats.revenue)}</p>
+          <p className="mt-1 text-xl font-black text-berry sm:text-2xl">{inr(stats.revenue)}</p>
         </div>
       </div>
 
       {/* Filter & Search Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="max-w-full overflow-x-auto">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="no-scrollbar max-w-full overflow-x-auto">
           <div className="relative inline-grid grid-cols-5 rounded-full bg-berry/10 p-1" role="tablist" aria-label="Filter orders">
             <span className="pointer-events-none absolute inset-y-1 left-1 w-[calc((100%-8px)/5)]" aria-hidden="true">
               <motion.span

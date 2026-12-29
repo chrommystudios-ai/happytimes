@@ -342,7 +342,7 @@ function KpiTile({
       </h3>
       <div className="flex items-end justify-between gap-3">
         <div className="grid min-w-0 gap-2">
-          <p className="whitespace-nowrap text-[24px] font-black leading-[1.1] tracking-[-0.02em] text-berry sm:text-[26px]">
+          <p className="whitespace-nowrap text-[20px] font-black leading-[1.1] tracking-[-0.02em] text-berry sm:text-[26px]">
             <Count value={value} format={format} duration={1.1} delay={0.25} />
           </p>
           <p className="flex flex-wrap items-center gap-1.5 text-[12px] text-ink/65">
@@ -1107,7 +1107,7 @@ export default function SalesAnalytics({
         </div>
 
         {/* 4 Pastel Bakery KPI Tiles */}
-        <section aria-label="Key figures" className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+        <section aria-label="Key figures" className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4 lg:gap-4">
           <KpiTile
             i={0}
             bgClass="bg-[#FFE6E2]"

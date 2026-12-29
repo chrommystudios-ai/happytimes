@@ -209,18 +209,18 @@ export default function AdminCoupons() {
       )}
 
       {/* Summary Tiles */}
-      <div className="grid grid-cols-3 gap-3">
-        <div className="rounded-[20px] border border-berry/10 bg-[#FFE6E2] p-4 shadow-soft">
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3">
+        <div className="rounded-[20px] border border-berry/10 bg-[#FFE6E2] p-3.5 shadow-soft sm:p-4">
           <p className="text-xs font-bold text-ink/70">Active coupons</p>
-          <p className="mt-1 text-2xl font-black text-berry">{stats.activeCount}</p>
+          <p className="mt-1 text-xl font-black text-berry sm:text-2xl">{stats.activeCount}</p>
         </div>
-        <div className="rounded-[20px] border border-berry/10 bg-cream p-4 shadow-soft">
+        <div className="rounded-[20px] border border-berry/10 bg-cream p-3.5 shadow-soft sm:p-4">
           <p className="text-xs font-bold text-ink/70">Total redemptions</p>
-          <p className="mt-1 text-2xl font-black text-berry">{stats.redemptions}</p>
+          <p className="mt-1 text-xl font-black text-berry sm:text-2xl">{stats.redemptions}</p>
         </div>
-        <div className="rounded-[20px] border border-berry/10 bg-[#FBEED3] p-4 shadow-soft">
+        <div className="col-span-2 rounded-[20px] border border-berry/10 bg-[#FBEED3] p-3.5 shadow-soft sm:col-span-1 sm:p-4">
           <p className="text-xs font-bold text-ink/70">All coupons</p>
-          <p className="mt-1 text-2xl font-black text-berry">{stats.total}</p>
+          <p className="mt-1 text-xl font-black text-berry sm:text-2xl">{stats.total}</p>
         </div>
       </div>
 
@@ -400,9 +400,9 @@ export default function AdminCoupons() {
 
       {/* Coupon List */}
       <Card className="grid gap-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ink/10 pb-3">
+        <div className="flex flex-col gap-3 border-b border-ink/10 pb-3 sm:flex-row sm:items-center sm:justify-between">
           <h2 className="text-lg font-black text-coral">Coupons ({shown.length})</h2>
-          <label className="relative min-w-[200px] flex-1 sm:max-w-xs">
+          <label className="relative w-full sm:max-w-xs">
             <span className="sr-only">Search coupons</span>
             <Search size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink/45" aria-hidden="true" />
             <input
@@ -427,7 +427,7 @@ export default function AdminCoupons() {
               return (
                 <li
                   key={c.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-2xl px-2 py-3 transition hover:bg-pink/25"
+                  className="flex flex-col gap-3 rounded-2xl px-2 py-3 transition hover:bg-pink/25 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div className="flex min-w-0 flex-1 items-start gap-3">
                     <span

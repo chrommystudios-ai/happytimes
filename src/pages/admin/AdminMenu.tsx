@@ -492,7 +492,7 @@ export default function AdminMenu() {
                   return (
                     <li key={p.id} className="py-3 first:pt-1 last:pb-1">
                       {!isEditing ? (
-                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl px-2 py-1.5 transition hover:bg-pink/30">
+                        <div className="flex flex-col gap-2.5 rounded-2xl px-2 py-2 transition hover:bg-pink/30 sm:flex-row sm:items-center sm:justify-between">
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-2">
                               <span className={`font-bold ${p.active ? 'text-ink' : 'text-ink/50 line-through'}`}>
@@ -733,7 +733,7 @@ export default function AdminMenu() {
                   return (
                     <li key={o.id} className="py-3 first:pt-1 last:pb-1">
                       {!isEditing ? (
-                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl px-2 py-1.5 transition hover:bg-pink/30">
+                        <div className="flex flex-col gap-2.5 rounded-2xl px-2 py-2 transition hover:bg-pink/30 sm:flex-row sm:items-center sm:justify-between">
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-2">
                               <span className="rounded-full bg-berry/10 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-berry">

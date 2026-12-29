@@ -204,8 +204,9 @@ export default function Orders() {
             )}
 
             {orders.length > 0 && (
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="relative inline-grid grid-cols-4 rounded-full bg-berry/10 p-1" role="tablist" aria-label="Filter my orders">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="no-scrollbar max-w-full overflow-x-auto">
+                  <div className="relative inline-grid grid-cols-4 rounded-full bg-berry/10 p-1" role="tablist" aria-label="Filter my orders">
                   <span className="pointer-events-none absolute inset-y-1 left-1 w-[calc((100%-8px)/4)]" aria-hidden="true">
                     <motion.span
                       className="block h-full rounded-full bg-berry shadow-soft"
@@ -228,9 +229,10 @@ export default function Orders() {
                       {f.label}
                     </button>
                   ))}
+                  </div>
                 </div>
 
-                <label className="relative min-w-[200px] flex-1 sm:max-w-xs">
+                <label className="relative w-full sm:max-w-xs">
                   <span className="sr-only">Search orders</span>
                   <Search size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink/45" aria-hidden="true" />
                   <input

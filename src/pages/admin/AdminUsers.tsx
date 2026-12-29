@@ -108,20 +108,20 @@ export default function AdminUsers() {
       )}
 
       {/* Summary Tiles */}
-      <div className="grid grid-cols-3 gap-3">
-        <div className="rounded-[20px] border border-berry/10 bg-[#FFE6E2] p-4 shadow-soft">
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3">
+        <div className="rounded-[20px] border border-berry/10 bg-[#FFE6E2] p-3.5 shadow-soft sm:p-4">
           <p className="text-xs font-bold text-ink/70">Total accounts</p>
-          <p className="mt-1 text-2xl font-black text-berry">{stats.total}</p>
+          <p className="mt-1 text-xl font-black text-berry sm:text-2xl">{stats.total}</p>
         </div>
-        <div className="rounded-[20px] border border-berry/10 bg-cream p-4 shadow-soft">
+        <div className="rounded-[20px] border border-berry/10 bg-cream p-3.5 shadow-soft sm:p-4">
           <p className="text-xs font-bold text-ink/70">Customers / Admins</p>
-          <p className="mt-1 text-2xl font-black text-berry">
+          <p className="mt-1 text-xl font-black text-berry sm:text-2xl">
             {stats.customers} <span className="text-sm font-bold text-ink/55">/ {stats.admins}</span>
           </p>
         </div>
-        <div className="rounded-[20px] border border-berry/10 bg-[#FBEED3] p-4 shadow-soft">
+        <div className="col-span-2 rounded-[20px] border border-berry/10 bg-[#FBEED3] p-3.5 shadow-soft sm:col-span-1 sm:p-4">
           <p className="text-xs font-bold text-ink/70">Lifetime spend</p>
-          <p className="mt-1 text-2xl font-black text-berry">{inr(stats.totalSpent)}</p>
+          <p className="mt-1 text-xl font-black text-berry sm:text-2xl">{inr(stats.totalSpent)}</p>
         </div>
       </div>
 
@@ -179,7 +179,7 @@ export default function AdminUsers() {
               return (
                 <li
                   key={u.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-2xl px-2 py-3 transition hover:bg-pink/25"
+                  className="flex flex-col gap-3 rounded-2xl px-2 py-3 transition hover:bg-pink/25 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-3">
                     <span
@@ -222,7 +222,7 @@ export default function AdminUsers() {
                     type="button"
                     disabled={isSelf || busyId === u.id}
                     onClick={() => void toggleRole(u)}
-                    className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-45 ${
+                    className={`inline-flex h-9 shrink-0 items-center justify-center gap-1.5 self-start whitespace-nowrap rounded-full border px-3.5 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-45 sm:self-center ${
                       isAdm
                         ? 'border-berry/25 bg-white text-berry hover:bg-pink'
                         : 'border-berry/25 bg-pink/40 text-berry hover:bg-pink'
