@@ -163,7 +163,7 @@ export default function Orders() {
 
   return (
     <StripedSection className="min-h-[65vh] px-4 py-8">
-      <div className="mx-auto max-w-3xl">
+      <div className="mx-auto w-full min-w-0 max-w-3xl">
         <SectionTitle as="h1">My orders</SectionTitle>
 
         {authLoading ? (

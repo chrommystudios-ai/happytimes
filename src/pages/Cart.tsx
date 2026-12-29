@@ -148,7 +148,7 @@ export default function Cart() {
 
   return (
     <StripedSection className="min-h-[65vh] px-4 py-8">
-      <div className="mx-auto max-w-2xl">
+      <div className="mx-auto w-full min-w-0 max-w-2xl">
         <SectionTitle as="h1">Your cart</SectionTitle>
 
         {lastRemoved && (

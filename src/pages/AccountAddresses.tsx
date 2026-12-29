@@ -129,7 +129,7 @@ export default function AccountAddresses() {
 
   return (
     <StripedSection className="min-h-[65vh] px-4 py-8">
-      <div className="mx-auto max-w-2xl">
+      <div className="mx-auto w-full min-w-0 max-w-2xl">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Link
             to="/account"

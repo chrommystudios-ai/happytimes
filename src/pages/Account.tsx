@@ -39,12 +39,12 @@ export default function Account() {
 
   return (
     <StripedSection className="min-h-[65vh] px-4 py-8">
-      <div className="mx-auto max-w-2xl">
+      <div className="mx-auto w-full min-w-0 max-w-2xl">
         <SectionTitle as="h1">My account</SectionTitle>
 
-        <div className="mt-6 grid gap-5">
+        <div className="mt-6 grid min-w-0 gap-5">
           {/* Profile Banner */}
-          <Card className="flex flex-wrap items-center justify-between gap-4">
+          <Card className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex min-w-0 items-center gap-3.5">
               <span
                 aria-hidden="true"
@@ -52,7 +52,7 @@ export default function Account() {
               >
                 {initials}
               </span>
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="truncate text-lg font-black text-ink">{displayName}</p>
                   <span
@@ -71,7 +71,7 @@ export default function Account() {
             <button
               type="button"
               onClick={() => void signOut()}
-              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-berry/25 bg-white px-3.5 text-xs font-bold text-berry transition hover:bg-pink"
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 self-start whitespace-nowrap rounded-full border border-berry/25 bg-white px-3.5 text-xs font-bold text-berry transition hover:bg-pink sm:self-center"
             >
               <LogOut size={13} aria-hidden="true" />
               Sign out
@@ -80,9 +80,9 @@ export default function Account() {
 
           {/* Admin Quick Card */}
           {isAdmin && (
-            <div className="rounded-[22px] bg-gradient-to-br from-berry to-[#7E1D2F] p-5 text-white shadow-soft">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
+            <div className="min-w-0 rounded-[22px] bg-gradient-to-br from-berry to-[#7E1D2F] p-5 text-white shadow-soft">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
                   <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-pink">
                     <LayoutDashboard size={14} aria-hidden="true" /> Bakery Owner
                   </p>
@@ -91,7 +91,7 @@ export default function Account() {
                     Manage sales analytics, orders, coupons, menu prices, and blocked dates.
                   </p>
                 </div>
-                <ButtonLink to="/admin" variant="ghost" className="border-white/30 bg-white text-berry hover:bg-pink">
+                <ButtonLink to="/admin" variant="ghost" className="self-start border-white/30 bg-white text-berry hover:bg-pink sm:self-center">
                   Open Dashboard
                 </ButtonLink>
               </div>
@@ -99,24 +99,24 @@ export default function Account() {
           )}
 
           {/* Account Navigation Cards */}
-          <Card className="!p-2">
+          <Card className="min-w-0 !p-2">
             <ul className="divide-y divide-ink/10">
               {links.map((item) => (
-                <li key={item.to}>
+                <li key={item.to} className="min-w-0">
                   <Link
                     to={item.to}
                     className="flex items-center justify-between gap-3 rounded-2xl p-3.5 transition hover:bg-pink/35"
                   >
-                    <div className="flex min-w-0 items-center gap-3.5">
+                    <div className="flex min-w-0 flex-1 items-center gap-3.5">
                       <span
                         aria-hidden="true"
                         className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-pink text-berry"
                       >
                         <item.icon size={18} />
                       </span>
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex-1">
                         <p className="font-black text-ink">{item.title}</p>
-                        <p className="truncate text-xs text-ink/70">{item.desc}</p>
+                        <p className="text-xs leading-snug text-ink/70">{item.desc}</p>
                       </div>
                     </div>
                     <ChevronRight size={17} className="shrink-0 text-berry/60" aria-hidden="true" />

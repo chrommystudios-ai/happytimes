@@ -41,7 +41,7 @@ export default function AccountProfile() {
 
   return (
     <StripedSection className="min-h-[65vh] px-4 py-8">
-      <div className="mx-auto max-w-xl">
+      <div className="mx-auto w-full min-w-0 max-w-xl">
         <Link
           to="/account"
           className="inline-flex items-center gap-1.5 rounded-full bg-cream px-3.5 py-1.5 text-xs font-bold text-berry shadow-soft transition hover:bg-pink"

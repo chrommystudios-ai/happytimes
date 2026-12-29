@@ -67,7 +67,7 @@ export default function Admin() {
 
   return (
     <StripedSection className="min-h-[70vh] px-4 py-8">
-      <div className="mx-auto max-w-5xl">
+      <div className="mx-auto w-full min-w-0 max-w-5xl">
         <SectionTitle as="h1">Admin dashboard</SectionTitle>
 
         {authLoading || adminLoading ? (

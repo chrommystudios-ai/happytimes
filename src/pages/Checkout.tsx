@@ -573,7 +573,7 @@ function CheckoutFlow({
 
   return (
     <StripedSection className="min-h-[65vh] px-4 py-8">
-      <div className="mx-auto max-w-5xl">
+      <div className="mx-auto w-full min-w-0 max-w-5xl">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <SectionTitle as="h1">Checkout</SectionTitle>
           <span className="rounded-full bg-berry px-3.5 py-1 text-xs font-bold text-white shadow-soft">
