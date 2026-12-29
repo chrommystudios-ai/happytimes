@@ -40,7 +40,7 @@ const tabClass = ({ isActive }: { isActive: boolean }) =>
   }`
 
 export default function Admin() {
-  const { user, loading: authLoading, isAdmin, adminLoading, signOut } = useAuth()
+  const { user, loading: authLoading, isAdmin, adminLoading } = useAuth()
   const [navOpen, setNavOpen] = useState(false)
   const navRef = useRef<HTMLDivElement>(null)
   const loc = useLocation()
@@ -99,34 +99,19 @@ export default function Admin() {
           <div className="mt-6 grid gap-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               {/* Mobile Hamburger Admin Menu */}
-              <div ref={navRef} className="relative w-full md:hidden">
-                <div className="flex items-center justify-between gap-2 rounded-full bg-cream p-1.5 shadow-soft">
-                  <button
-                    type="button"
-                    aria-expanded={navOpen}
-                    aria-haspopup="menu"
-                    aria-label="Toggle admin sections menu"
-                    onClick={() => setNavOpen((o) => !o)}
-                    className="inline-flex min-h-[40px] items-center gap-2 rounded-full bg-berry px-4 text-xs font-bold text-white shadow-soft transition hover:opacity-95"
-                  >
-                    {navOpen ? <X size={16} aria-hidden="true" /> : <Menu size={16} aria-hidden="true" />}
-                    <ActiveIcon size={14} aria-hidden="true" />
-                    <span>{activeTab.label}</span>
-                  </button>
-
-                  <div className="flex items-center gap-2 pr-2 text-xs">
-                    <span className="hidden rounded-full bg-pink px-2.5 py-0.5 font-bold text-berry sm:inline">
-                      Admin
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => void signOut()}
-                      className="font-bold text-berry underline"
-                    >
-                      Sign out
-                    </button>
-                  </div>
-                </div>
+              <div ref={navRef} className="relative md:hidden">
+                <button
+                  type="button"
+                  aria-expanded={navOpen}
+                  aria-haspopup="menu"
+                  aria-label="Toggle admin sections menu"
+                  onClick={() => setNavOpen((o) => !o)}
+                  className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-berry px-4 text-xs font-bold text-white shadow-soft transition hover:opacity-95"
+                >
+                  {navOpen ? <X size={16} aria-hidden="true" /> : <Menu size={16} aria-hidden="true" />}
+                  <ActiveIcon size={14} aria-hidden="true" />
+                  <span>{activeTab.label}</span>
+                </button>
 
                 <AnimatePresence>
                   {navOpen && (
@@ -136,7 +121,7 @@ export default function Admin() {
                       animate={{ opacity: 1, y: 0, scale: 1 }}
                       exit={{ opacity: 0, y: -6, scale: 0.98 }}
                       transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                      className="absolute left-0 right-0 z-30 mt-2 grid gap-1 rounded-2xl border border-berry/15 bg-cream p-2 shadow-soft"
+                      className="absolute left-0 z-30 mt-2 grid w-60 gap-1 rounded-2xl border border-berry/15 bg-cream p-2 shadow-soft"
                     >
                       {ADMIN_TABS.map((t) => {
                         const Icon = t.icon
@@ -174,9 +159,6 @@ export default function Admin() {
               <div className="hidden items-center gap-3 text-xs md:flex">
                 <span className="rounded-full bg-berry px-2.5 py-0.5 font-bold text-white">Admin</span>
                 <span className="text-ink/80">{user.email}</span>
-                <button type="button" onClick={() => void signOut()} className="font-bold text-berry underline">
-                  Sign out
-                </button>
               </div>
             </div>
 
