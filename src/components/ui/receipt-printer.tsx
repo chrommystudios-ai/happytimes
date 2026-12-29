@@ -27,6 +27,7 @@ export interface ReceiptPrinterProps {
   /** Right of the order number (e.g. time slot) */
   slotLabel?: string
   customerName?: string
+  fulfillmentType?: 'delivery' | 'pickup'
   message?: string
   items?: ReceiptItem[]
   subtotal?: number
@@ -79,6 +80,7 @@ export function ReceiptPrinter({
   orderNumber = 'HT-000000',
   slotLabel = 'COD',
   customerName,
+  fulfillmentType = 'delivery',
   message = 'Freshly baked for your celebration!',
   items = [],
   subtotal: subtotalProp,
@@ -291,6 +293,7 @@ export function ReceiptPrinter({
     leaving: 'Ready',
   }[phase]
 
+  const isPickup = fulfillmentType === 'pickup'
   const out = phase === 'printed' || phase === 'torn'
   const cut = phase === 'torn' || phase === 'leaving'
   const rule = 'my-3 border-t border-dashed border-[#333]/30'
@@ -367,9 +370,12 @@ export function ReceiptPrinter({
     if (discountAmount > 0) {
       drawRow(`Discount${couponCode ? ` (${couponCode})` : ''}`, `-${formatINR(discountAmount)}`, true, '#B83249')
     }
-    drawRow('Delivery fee', deliveryFee > 0 ? formatINR(deliveryFee) : 'Free')
+    drawRow(
+      isPickup ? 'Self-Pickup' : 'Delivery fee',
+      isPickup ? 'Free (₹0)' : deliveryFee > 0 ? formatINR(deliveryFee) : 'Free',
+    )
     py += 4
-    drawRow('Total (COD)', formatINR(total), true, '#B83249')
+    drawRow(isPickup ? 'Total (Pay at Pickup)' : 'Total (COD)', formatINR(total), true, '#B83249')
 
     // Barcode
     py += 8
@@ -406,7 +412,7 @@ export function ReceiptPrinter({
         {/* LED Display */}
         <div className="flex h-[74px] items-center justify-between rounded-[18px] bg-[#360912] px-4 shadow-[inset_0_2px_7px_rgba(0,0,0,0.85),0_1px_0_rgba(255,255,255,0.18)]">
           <div>
-            <p className="text-[12px] font-bold text-[#F8B6B0]">Total (COD)</p>
+            <p className="text-[12px] font-bold text-[#F8B6B0]">{isPickup ? 'Total (Pickup)' : 'Total (COD)'}</p>
             <motion.p className="text-[26px] font-black leading-8 tracking-[-0.03em] tabular-nums text-[#FFF5F3]">
               {amountText}
             </motion.p>
@@ -553,11 +559,13 @@ export function ReceiptPrinter({
                 </p>
               )}
               <p className={line}>
-                <span>Delivery fee</span>
-                <span className="tabular-nums">{deliveryFee > 0 ? formatINR(deliveryFee) : 'Free'}</span>
+                <span>{isPickup ? 'Self-Pickup' : 'Delivery fee'}</span>
+                <span className="tabular-nums">
+                  {isPickup ? 'Free (₹0)' : deliveryFee > 0 ? formatINR(deliveryFee) : 'Free'}
+                </span>
               </p>
               <p className={cn(line, 'mt-1.5 text-[16px] font-bold leading-6 text-berry')}>
-                <span>Total (COD)</span>
+                <span>{isPickup ? 'Total (Pay at Pickup)' : 'Total (COD)'}</span>
                 <span className="tabular-nums tracking-[-0.02em]">{formatINR(total)}</span>
               </p>
               <svg viewBox="0 0 220 34" preserveAspectRatio="none" className="mt-4 h-[32px] w-full" aria-hidden>

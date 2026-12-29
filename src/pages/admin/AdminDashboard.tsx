@@ -4,9 +4,11 @@ import Card from '../../components/ui/Card'
 import SalesAnalytics from '../../components/ui/SalesAnalytics'
 import { DashboardSkeleton } from '../../components/ui/Skeleton'
 import { formatDisplayDate, formatSlot, istDate } from '../../features/checkout/dates'
-import { inr, weightLabel } from '../../features/menu/pricing'
+import { inr } from '../../features/menu/pricing'
 import {
   formatDateTimeIST,
+  isPickupOrder,
+  orderItemWeightLabel,
   STATUS_LABEL,
   type OrderRecord,
   type OrderStatus,
@@ -23,6 +25,9 @@ export interface AdminUserRow {
   created_at: string
   order_count: number
   total_spent: number
+  stamps_earned?: number
+  stamps_redeemed?: number
+  available_stamps?: number
 }
 
 const PIPELINE: OrderStatus[] = [
@@ -217,19 +222,28 @@ export default function AdminDashboard() {
             {summary.newOrders.map((order) => (
               <li key={order.id} className="grid gap-3 py-3 sm:grid-cols-[1fr_auto] sm:items-center">
                 <div className="text-sm">
-                  <p className="font-black text-berry">
-                    {order.order_number} · {inr(Number(order.total))} (COD)
-                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-black text-berry">
+                      {order.order_number} · {inr(Number(order.total))} ({isPickupOrder(order) ? 'Pay at Pickup' : 'COD'})
+                    </p>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                        isPickupOrder(order) ? 'bg-[#DFF2E6] text-[#1D6B4A]' : 'bg-pink/70 text-berry'
+                      }`}
+                    >
+                      {isPickupOrder(order) ? 'Self-Pickup' : 'Home Delivery'}
+                    </span>
+                  </div>
                   <p className="font-bold">
                     {order.customer_name} · {order.phone}
                   </p>
                   <p className="text-xs text-ink/75">
-                    Delivery: {formatDisplayDate(order.delivery_date)} ({formatSlot(order.time_slot)}) · Placed{' '}
+                    {isPickupOrder(order) ? 'Pickup' : 'Delivery'}: {formatDisplayDate(order.delivery_date)} ({formatSlot(order.time_slot)}) · Placed{' '}
                     {formatDateTimeIST(order.created_at)}
                   </p>
                   <p className="mt-1 text-xs text-ink/80">
                     {(order.order_items ?? [])
-                      .map((i) => `${i.quantity}× ${i.product_name} (${weightLabel(Number(i.weight_kg))})`)
+                      .map((i) => `${i.quantity}× ${i.product_name} (${orderItemWeightLabel(Number(i.weight_kg), i.product_name)})`)
                       .join(', ')}
                   </p>
                 </div>

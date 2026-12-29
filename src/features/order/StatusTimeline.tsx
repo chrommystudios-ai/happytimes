@@ -1,16 +1,19 @@
 import {
   formatDateTimeIST,
-  STATUS_STEPS,
+  statusStepsFor,
+  type FulfillmentType,
   type OrderStatus,
   type OrderStatusHistoryRecord,
 } from './orderTypes'
 
 interface Props {
   status: OrderStatus
+  fulfillmentType?: FulfillmentType
   history: OrderStatusHistoryRecord[]
 }
 
-export default function StatusTimeline({ status, history }: Props) {
+export default function StatusTimeline({ status, fulfillmentType, history }: Props) {
+  const steps = statusStepsFor(fulfillmentType)
   const timeByStatus = new Map<OrderStatus, string>()
   for (const h of history) {
     if (!timeByStatus.has(h.status)) timeByStatus.set(h.status, h.changed_at)
@@ -26,11 +29,11 @@ export default function StatusTimeline({ status, history }: Props) {
     )
   }
 
-  const currentIdx = STATUS_STEPS.findIndex((s) => s.key === status)
+  const currentIdx = steps.findIndex((s) => s.key === status)
 
   return (
     <ol className="space-y-3" aria-label="Order progress">
-      {STATUS_STEPS.map((step, idx) => {
+      {steps.map((step, idx) => {
         const reached = idx <= currentIdx
         const active = idx === currentIdx
         const ts = timeByStatus.get(step.key)
@@ -52,7 +55,7 @@ export default function StatusTimeline({ status, history }: Props) {
               >
                 {reached ? '✓' : idx + 1}
               </span>
-              {idx < STATUS_STEPS.length - 1 && (
+              {idx < steps.length - 1 && (
                 <span className={`mt-1 h-5 w-0.5 ${idx < currentIdx ? 'bg-berry' : 'bg-ink/20'}`} />
               )}
             </div>

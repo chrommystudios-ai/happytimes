@@ -10,7 +10,14 @@ import {
   setPendingPhoto,
 } from './photoStore'
 import type { CategoryKind } from '../menu/menuData'
+import type { FulfillmentType } from '../order/orderTypes'
 import { validateCouponCode, type AppliedCoupon } from './coupons'
+
+export interface LoyaltyReward {
+  productId: string
+  productName: string
+  egg: 'egg' | 'eggless'
+}
 
 export interface CartItem {
   id: string
@@ -40,6 +47,10 @@ interface CartValue {
   coupon: AppliedCoupon | null
   discount: number
   setCoupon: (coupon: AppliedCoupon | null) => void
+  fulfillment: FulfillmentType
+  setFulfillment: (next: FulfillmentType) => void
+  loyaltyReward: LoyaltyReward | null
+  setLoyaltyReward: (next: LoyaltyReward | null) => void
   photoVersion: number
   lastAdded: { seq: number; name: string; weightKg: number; kind?: CategoryKind } | null
   dismissAdded: () => void
@@ -56,7 +67,41 @@ interface CartValue {
 
 const KEY = 'happytimes.cart.v1'
 const COUPON_KEY = 'happytimes.coupon.v1'
+const FULFILLMENT_KEY = 'happytimes.fulfillment.v1'
+const REWARD_KEY = 'happytimes.loyalty_reward.v1'
 const CartContext = createContext<CartValue | null>(null)
+
+function loadReward(): LoyaltyReward | null {
+  try {
+    const raw = localStorage.getItem(REWARD_KEY)
+    const parsed: unknown = raw ? JSON.parse(raw) : null
+    if (
+      parsed &&
+      typeof parsed === 'object' &&
+      'productId' in parsed &&
+      typeof (parsed as LoyaltyReward).productId === 'string' &&
+      typeof (parsed as LoyaltyReward).productName === 'string'
+    ) {
+      const r = parsed as LoyaltyReward
+      return {
+        productId: r.productId,
+        productName: r.productName,
+        egg: r.egg === 'eggless' ? 'eggless' : 'egg',
+      }
+    }
+    return null
+  } catch {
+    return null
+  }
+}
+
+function loadFulfillment(): FulfillmentType {
+  try {
+    return localStorage.getItem(FULFILLMENT_KEY) === 'pickup' ? 'pickup' : 'delivery'
+  } catch {
+    return 'delivery'
+  }
+}
 
 function load(): CartItem[] {
   try {
@@ -98,6 +143,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth()
   const [items, setItems] = useState<CartItem[]>(load)
   const [coupon, setCouponState] = useState<AppliedCoupon | null>(loadCoupon)
+  const [fulfillment, setFulfillmentState] = useState<FulfillmentType>(loadFulfillment)
+  const [loyaltyReward, setLoyaltyRewardState] = useState<LoyaltyReward | null>(loadReward)
   const [photoVersion, setPhotoVersion] = useState(0)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [lastAdded, setLastAdded] = useState<{
@@ -156,6 +203,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
       void clearPendingPhotos()
       setItems([])
       setCouponState(null)
+      setFulfillmentState('delivery')
+      setLoyaltyRewardState(null)
       setDrawerOpen(false)
     }
     window.addEventListener('happytimes:logout', onLogout)
@@ -165,6 +214,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
   // Keep cart in sync across multiple open browser tabs
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
+      if (e.key === FULFILLMENT_KEY) {
+        setFulfillmentState(loadFulfillment())
+        return
+      }
+      if (e.key === REWARD_KEY) {
+        setLoyaltyRewardState(loadReward())
+        return
+      }
       if (e.key === COUPON_KEY) {
         setCouponState(loadCoupon())
         return
@@ -188,12 +245,29 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     try {
+      localStorage.setItem(FULFILLMENT_KEY, fulfillment)
+    } catch {
+      /* storage unavailable */
+    }
+  }, [fulfillment])
+
+  useEffect(() => {
+    try {
       if (coupon) localStorage.setItem(COUPON_KEY, JSON.stringify(coupon))
       else localStorage.removeItem(COUPON_KEY)
     } catch {
       /* storage unavailable */
     }
   }, [coupon])
+
+  useEffect(() => {
+    try {
+      if (loyaltyReward) localStorage.setItem(REWARD_KEY, JSON.stringify(loyaltyReward))
+      else localStorage.removeItem(REWARD_KEY)
+    } catch {
+      /* storage unavailable */
+    }
+  }, [loyaltyReward])
 
   const subtotal = useMemo(
     () => items.reduce((n, i) => n + i.unitPrice * i.quantity, 0),
@@ -224,6 +298,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const setCoupon = useCallback((next: AppliedCoupon | null) => {
     setCouponState(next)
+  }, [])
+
+  const setFulfillment = useCallback((next: FulfillmentType) => {
+    setFulfillmentState(next)
+  }, [])
+
+  const setLoyaltyReward = useCallback((next: LoyaltyReward | null) => {
+    setLoyaltyRewardState(next)
   }, [])
 
   const openDrawer = useCallback(() => setDrawerOpen(true), [])
@@ -290,6 +372,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
     void clearPendingPhotos()
     setItems([])
     setCouponState(null)
+    setFulfillmentState('delivery')
+    setLoyaltyRewardState(null)
     setDrawerOpen(false)
   }, [])
 
@@ -298,11 +382,15 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const value = useMemo<CartValue>(
     () => ({
       items,
-      count: items.reduce((n, i) => n + i.quantity, 0),
+      count: items.reduce((n, i) => n + i.quantity, 0) + (loyaltyReward ? 1 : 0),
       subtotal,
       coupon,
       discount,
       setCoupon,
+      fulfillment,
+      setFulfillment,
+      loyaltyReward,
+      setLoyaltyReward,
       photoVersion,
       lastAdded,
       dismissAdded,
@@ -316,7 +404,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       setQuantity,
       clear,
     }),
-    [items, subtotal, coupon, discount, setCoupon, photoVersion, lastAdded, dismissAdded, drawerOpen, openDrawer, closeDrawer, add, updateItem, restoreItem, remove, setQuantity, clear],
+    [items, subtotal, coupon, discount, setCoupon, fulfillment, setFulfillment, loyaltyReward, setLoyaltyReward, photoVersion, lastAdded, dismissAdded, drawerOpen, openDrawer, closeDrawer, add, updateItem, restoreItem, remove, setQuantity, clear],
   )
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>
 }

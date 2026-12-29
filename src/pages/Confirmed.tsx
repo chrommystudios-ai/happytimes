@@ -9,15 +9,15 @@ import SectionTitle from '../components/ui/SectionTitle'
 import { Skeleton } from '../components/ui/Skeleton'
 import StripedSection from '../components/ui/StripedSection'
 import { formatDisplayDate, formatSlot } from '../features/checkout/dates'
-import { weightLabel } from '../features/menu/pricing'
 import OrderCelebration from '../features/order/OrderCelebration'
-import type { OrderItemRecord } from '../features/order/orderTypes'
+import { orderItemWeightLabel, type FulfillmentType, type OrderItemRecord } from '../features/order/orderTypes'
 import { useBusinessDetails } from '../lib/siteConfig'
 import { supabase } from '../lib/supabase'
 
 interface OrderSummary {
   id: string
   order_number: string
+  fulfillment_type?: FulfillmentType
   delivery_date: string
   time_slot: string
   subtotal?: number
@@ -47,7 +47,7 @@ export default function Confirmed() {
     void (async () => {
       const { data, error: qErr } = await supabase
         .from('orders')
-        .select('id,order_number,delivery_date,time_slot,subtotal,discount_amount,coupon_code,delivery_fee,total,customer_name,order_items(*)')
+        .select('id,order_number,fulfillment_type,delivery_date,time_slot,subtotal,discount_amount,coupon_code,delivery_fee,total,customer_name,order_items(*)')
         .eq('id', id)
         .maybeSingle()
       if (!alive) return
@@ -59,7 +59,7 @@ export default function Confirmed() {
         if (rec.order_items && rec.order_items.length > 0) {
           setReceiptItems(
             rec.order_items.map((i) => ({
-              name: `${i.product_name} (${weightLabel(Number(i.weight_kg))})`,
+              name: `${i.product_name} (${orderItemWeightLabel(Number(i.weight_kg), i.product_name)})`,
               quantity: i.quantity,
               price: Number(i.unit_price),
               detail: i.egg === 'eggless' ? 'Eggless' : undefined,
@@ -108,7 +108,10 @@ export default function Confirmed() {
                 Order Confirmed!
               </motion.div>
               <p className="mt-3 text-2xl font-black text-berry">{order.order_number}</p>
-              <p className="mt-1 text-xs text-ink/70">
+              <p className="mt-1.5 inline-block rounded-full bg-pink/70 px-3 py-0.5 text-[11px] font-bold text-berry">
+                {order.fulfillment_type === 'pickup' ? 'Self-Pickup · Podanur Kitchen' : 'Home Delivery · COD'}
+              </p>
+              <p className="mt-1.5 text-xs text-ink/70">
                 Your receipt is ready. Pull to tear or tap <strong>Export</strong> to save a copy.
               </p>
 
@@ -120,11 +123,17 @@ export default function Confirmed() {
 
             <ReceiptPrinter
               store={business.name}
-              address={[business.phone, 'Coimbatore · COD'].filter(Boolean).join(' · ')}
+              address={[
+                business.phone,
+                order.fulfillment_type === 'pickup' ? 'Self-Pickup · Pay at Kitchen' : 'Coimbatore · COD',
+              ]
+                .filter(Boolean)
+                .join(' · ')}
               orderNumber={order.order_number}
               slotLabel={formatSlot(order.time_slot)}
               date={formatDisplayDate(order.delivery_date)}
               customerName={order.customer_name}
+              fulfillmentType={order.fulfillment_type}
               items={receiptItems}
               subtotal={order.subtotal !== undefined ? Number(order.subtotal) : undefined}
               discountAmount={Number(order.discount_amount ?? 0)}

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import LoyaltyStampCard from '../components/LoyaltyStampCard'
 import { ButtonLink } from '../components/ui/Button'
 import Card from '../components/ui/Card'
 import ScallopEdge from '../components/ui/ScallopEdge'
@@ -72,6 +73,9 @@ export default function Home() {
             <ButtonLink to="/builder" variant="ghost">
               Build your cake
             </ButtonLink>
+          </div>
+          <div className="mt-8">
+            <LoyaltyStampCard />
           </div>
         </div>
       </StripedSection>

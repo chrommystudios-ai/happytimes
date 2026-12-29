@@ -8,6 +8,9 @@ export interface StorePublicSettings {
   egglessSurcharge: number
   standardLeadHours: number
   customLeadHours: number
+  loyaltyEnabled: boolean
+  loyaltyTarget: number
+  pickupEnabled: boolean
 }
 
 export interface MenuState extends MenuData {
@@ -22,6 +25,9 @@ const DEFAULT_STORE_SETTINGS: StorePublicSettings = {
   egglessSurcharge: 0,
   standardLeadHours: 48,
   customLeadHours: 72,
+  loyaltyEnabled: true,
+  loyaltyTarget: 6,
+  pickupEnabled: true,
 }
 
 /** Static menu (same as the seed) until Supabase is configured; then the live menu & store settings. */
@@ -78,6 +84,9 @@ export function useMenu(): MenuState {
             egglessSurcharge: Number(sRow.eggless_surcharge ?? 0),
             standardLeadHours: Number(sRow.standard_lead_hours ?? 48),
             customLeadHours: Number(sRow.custom_lead_hours ?? 72),
+            loyaltyEnabled: typeof sRow.loyalty_enabled === 'boolean' ? sRow.loyalty_enabled : true,
+            loyaltyTarget: Math.max(1, Number(sRow.loyalty_target ?? 6) || 6),
+            pickupEnabled: typeof sRow.pickup_enabled === 'boolean' ? sRow.pickup_enabled : true,
           }
         : DEFAULT_STORE_SETTINGS
 

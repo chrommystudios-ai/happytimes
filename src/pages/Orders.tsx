@@ -12,11 +12,14 @@ import { useAuth } from '../features/auth/AuthContext'
 import { useCart } from '../features/cart/CartContext'
 import { formatDisplayDate, formatSlot } from '../features/checkout/dates'
 import { useMenu } from '../features/menu/useMenu'
-import { inr, weightLabel } from '../features/menu/pricing'
+import { inr } from '../features/menu/pricing'
 import {
+  displayOrderAddress,
   formatDateTimeIST,
+  isPickupOrder,
+  orderItemWeightLabel,
   reorderAtCurrentPrices,
-  STATUS_LABEL,
+  statusLabelFor,
   type OrderRecord,
   type OrderStatus,
 } from '../features/order/orderTypes'
@@ -257,7 +260,10 @@ export default function Orders() {
                       <div className="flex flex-wrap items-center gap-2">
                         <p className="text-lg font-black text-berry">{order.order_number}</p>
                         <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${STATUS_BADGE[order.status]}`}>
-                          {STATUS_LABEL[order.status]}
+                          {statusLabelFor(order.status, order.fulfillment_type)}
+                        </span>
+                        <span className="rounded-full bg-pink/70 px-2.5 py-0.5 text-[11px] font-bold text-berry">
+                          {isPickupOrder(order) ? 'Self-Pickup' : 'Delivery'}
                         </span>
                       </div>
                       <p className="mt-0.5 text-xs text-ink/65">Placed {formatDateTimeIST(order.created_at)}</p>
@@ -265,7 +271,9 @@ export default function Orders() {
 
                     <div className="text-right">
                       <p className="text-base font-black text-berry">{inr(Number(order.total))}</p>
-                      <p className="text-[11px] font-bold text-ink/60">Cash on Delivery</p>
+                      <p className="text-[11px] font-bold text-ink/60">
+                        {isPickupOrder(order) ? 'Pay at Pickup' : 'Cash on Delivery'}
+                      </p>
                     </div>
                   </div>
 
@@ -287,13 +295,13 @@ export default function Orders() {
                       return (
                         <li key={item.id} className="flex justify-between gap-2">
                           <span className="text-xs font-semibold text-ink/85 sm:text-sm">
-                            {item.quantity} × {item.product_name} ({weightLabel(Number(item.weight_kg))})
+                            {item.quantity} × {item.product_name} ({orderItemWeightLabel(Number(item.weight_kg), item.product_name)})
                             {item.egg === 'eggless' ? ' · Eggless' : ''}
                             {opts ? ` · ${opts}` : ''}
                             {item.message ? ` · “${item.message}”` : ''}
                           </span>
-                          <span className="shrink-0 font-black text-berry">
-                            {inr(Number(item.unit_price) * item.quantity)}
+                          <span className={`shrink-0 font-black ${Number(item.unit_price) === 0 ? 'text-[#1D6B4A]' : 'text-berry'}`}>
+                            {Number(item.unit_price) === 0 ? 'Free' : inr(Number(item.unit_price) * item.quantity)}
                           </span>
                         </li>
                       )
@@ -301,13 +309,14 @@ export default function Orders() {
                   </ul>
 
                   <p className="text-xs text-ink/70">
-                    {order.address}
+                    {isPickupOrder(order) ? 'Pickup location: ' : ''}
+                    {displayOrderAddress(order)}
                     {order.landmark ? `, ${order.landmark}` : ''} — {order.pincode}
                   </p>
 
                   <div className="flex flex-wrap gap-2 pt-1">
                     <ButtonLink to={`/track/${order.id}`}>Track live</ButtonLink>
-                    {order.order_items && order.order_items.length > 0 && (
+                    {order.order_items && order.order_items.some((i) => Number(i.unit_price) > 0) && (
                       <Button type="button" variant="ghost" onClick={() => onReorder(order)}>
                         <RotateCcw size={14} className="mr-1.5" aria-hidden="true" />
                         Reorder

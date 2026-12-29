@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { motion } from 'framer-motion'
-import { Check, Search, Shield, ShieldAlert, ShieldCheck, X } from 'lucide-react'
+import { Award, Check, Search, Shield, ShieldAlert, ShieldCheck, X } from 'lucide-react'
 import Card from '../../components/ui/Card'
 import { ListPageSkeleton } from '../../components/ui/Skeleton'
 import { useAuth } from '../../features/auth/AuthContext'
@@ -258,6 +258,28 @@ export default function AdminUsers() {
                         Joined {formatDateTimeIST(u.created_at)} · {u.order_count} order{u.order_count === 1 ? '' : 's'} ·{' '}
                         <strong className="text-berry">{inr(Number(u.total_spent))}</strong>
                       </p>
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-bold ${
+                            Number(u.available_stamps ?? 0) >= 6
+                              ? 'bg-[#DFF2E6] text-[#1D6B4A]'
+                              : Number(u.available_stamps ?? 0) > 0
+                                ? 'bg-pink/80 text-berry'
+                                : 'bg-ink/5 text-ink/60'
+                          }`}
+                        >
+                          <Award size={11} aria-hidden="true" />
+                          {Number(u.available_stamps ?? 0) >= 6
+                            ? `${Number(u.available_stamps ?? 0)} stamps · Free box ready`
+                            : `${Number(u.available_stamps ?? 0) % 6} / 6 stamps`}
+                        </span>
+                        {Number(u.stamps_redeemed ?? 0) > 0 && (
+                          <span className="text-ink/65">
+                            · {Math.floor(Number(u.stamps_redeemed ?? 0) / 6)} free box
+                            {Math.floor(Number(u.stamps_redeemed ?? 0) / 6) === 1 ? '' : 'es'} claimed
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
 

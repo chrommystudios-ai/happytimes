@@ -46,6 +46,14 @@ const STATUS_LABELS: Record<string, string> = {
   cancelled: 'Cancelled',
 }
 
+function statusLabelForEmail(status: string, isPickup: boolean): string {
+  if (isPickup) {
+    if (status === 'out_for_delivery') return 'Ready for Pickup'
+    if (status === 'delivered') return 'Picked Up'
+  }
+  return STATUS_LABELS[status] ?? status
+}
+
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 const esc = (s: unknown) =>
@@ -275,23 +283,29 @@ Deno.serve(async (req) => {
         ]
           .filter(Boolean)
           .join(' · ')
-        return `<li><strong>${esc(i.quantity)} × ${esc(i.product_name)} (${esc(i.weight_kg)} kg)</strong> — ₹${esc(
-          Number(i.unit_price) * i.quantity,
-        )}<br/><small>${esc(extras)}</small></li>`
+        return `<li><strong>${esc(i.quantity)} × ${esc(i.product_name)} (${
+          Number(i.weight_kg) === 0.5 && /cupcake|reward/i.test(i.product_name)
+            ? 'Box of 6'
+            : `${esc(i.weight_kg)} kg`
+        })</strong> — ${
+          Number(i.unit_price) === 0 ? 'Free (Reward)' : `₹${esc(Number(i.unit_price) * i.quantity)}`
+        }<br/><small>${esc(extras)}</small></li>`
       })
       .join('')
 
+    const isPickup = order.fulfillment_type === 'pickup'
+    const paymentLabel = isPickup ? 'Pay at Pickup' : 'Cash on Delivery'
     const tasks: Array<Promise<{ target: string; ok: boolean }>> = []
 
     if (event === 'placed' && ownerEmail) {
       const ownerHtml = `
-        <h2>New Happy Times Bakes Order: ${esc(order.order_number)}</h2>
-        <p><strong>Delivery:</strong> ${esc(order.delivery_date)} (${esc(order.time_slot)})</p>
+        <h2>New Happy Times Bakes Order: ${esc(order.order_number)} (${isPickup ? 'Self-Pickup' : 'Home Delivery'})</h2>
+        <p><strong>${isPickup ? 'Pickup' : 'Delivery'}:</strong> ${esc(order.delivery_date)} (${esc(order.time_slot)})</p>
         <p><strong>Customer:</strong> ${esc(order.customer_name)} · ${esc(order.phone)}${
           customerEmail ? ` · ${esc(customerEmail)}` : ''
         }</p>
-        <p><strong>Address:</strong> ${esc(order.address)}${
-          order.landmark ? ` (Landmark: ${esc(order.landmark)})` : ''
+        <p><strong>${isPickup ? 'Pickup location' : 'Address'}:</strong> ${esc(order.address)}${
+          order.landmark ? ` (${isPickup ? 'Note' : 'Landmark'}: ${esc(order.landmark)})` : ''
         } — ${esc(order.pincode)}</p>
         ${
           order.occasion || order.person_name
@@ -303,15 +317,17 @@ Deno.serve(async (req) => {
         ${order.notes ? `<p><strong>Notes:</strong> ${esc(order.notes)}</p>` : ''}
         <h3>Items</h3>
         <ul>${itemRows}</ul>
-        <p><strong>Subtotal:</strong> ₹${esc(order.subtotal)} · <strong>Delivery:</strong> ₹${esc(order.delivery_fee)}</p>
-        <p><strong>Total (Cash on Delivery):</strong> ₹${esc(order.total)}</p>
+        <p><strong>Subtotal:</strong> ₹${esc(order.subtotal)} · <strong>${
+          isPickup ? 'Pickup fee' : 'Delivery'
+        }:</strong> ${isPickup ? 'Free (₹0)' : `₹${esc(order.delivery_fee)}`}</p>
+        <p><strong>Total (${paymentLabel}):</strong> ₹${esc(order.total)}</p>
       `
       tasks.push(
         sendResendEmail(
           resendKey,
           fromEmail,
           ownerEmail,
-          `New order ${order.order_number} for ${order.delivery_date} (₹${order.total} COD)`,
+          `New ${isPickup ? 'pickup ' : ''}order ${order.order_number} for ${order.delivery_date} (₹${order.total} ${isPickup ? 'Pickup' : 'COD'})`,
           ownerHtml,
         ).then((r) => ({ target: 'owner', ok: r.ok })),
       )
@@ -321,13 +337,21 @@ Deno.serve(async (req) => {
       if (event === 'placed') {
         const customerHtml = `
           <h2>Thanks for your order, ${esc(order.customer_name)}!</h2>
-          <p>We received your Happy Times Bakes order <strong>${esc(order.order_number)}</strong>.</p>
-          <p><strong>Delivery:</strong> ${esc(order.delivery_date)} (${esc(order.time_slot)})</p>
-          <p><strong>Deliver to:</strong> ${esc(order.address)} — ${esc(order.pincode)}</p>
+          <p>We received your Happy Times Bakes ${isPickup ? 'self-pickup ' : ''}order <strong>${esc(order.order_number)}</strong>.</p>
+          <p><strong>${isPickup ? 'Pickup schedule' : 'Delivery'}:</strong> ${esc(order.delivery_date)} (${esc(order.time_slot)})</p>
+          <p><strong>${isPickup ? 'Pickup from' : 'Deliver to'}:</strong> ${esc(order.address)} — ${esc(order.pincode)}</p>
+          ${isPickup && order.landmark ? `<p><strong>Pickup note:</strong> ${esc(order.landmark)}</p>` : ''}
           <h3>Your items</h3>
           <ul>${itemRows}</ul>
-          <p><strong>Total (Cash on Delivery):</strong> ₹${esc(order.total)}</p>
-          <p>Pay cash or UPI when your order arrives. Thank you for ordering with Happy Times Bakes!</p>
+          <p><strong>Subtotal:</strong> ₹${esc(order.subtotal)} · <strong>${
+            isPickup ? 'Pickup fee' : 'Delivery'
+          }:</strong> ${isPickup ? 'Free (₹0)' : `₹${esc(order.delivery_fee)}`}</p>
+          <p><strong>Total (${paymentLabel}):</strong> ₹${esc(order.total)}</p>
+          <p>${
+            isPickup
+              ? 'Pay cash or UPI when collecting your order from our Podanur kitchen. Thank you for ordering with Happy Times Bakes!'
+              : 'Pay cash or UPI when your order arrives. Thank you for ordering with Happy Times Bakes!'
+          }</p>
           ${emailFooter}
         `
         tasks.push(
@@ -341,13 +365,14 @@ Deno.serve(async (req) => {
           ).then((r) => ({ target: 'customer', ok: r.ok })),
         )
       } else {
-        const label = STATUS_LABELS[String(order.status)] ?? String(order.status)
+        const label = statusLabelForEmail(String(order.status), isPickup)
         const statusHtml = `
           <h2>Order update: ${esc(order.order_number)}</h2>
           <p>Hi ${esc(order.customer_name)},</p>
-          <p>Your Happy Times Bakes order status is now: <strong>${esc(label)}</strong>.</p>
-          <p><strong>Scheduled delivery:</strong> ${esc(order.delivery_date)} (${esc(order.time_slot)})</p>
-          <p><strong>Total (Cash on Delivery):</strong> ₹${esc(order.total)}</p>
+          <p>Your Happy Times Bakes ${isPickup ? 'self-pickup ' : ''}order status is now: <strong>${esc(label)}</strong>.</p>
+          <p><strong>${isPickup ? 'Scheduled pickup' : 'Scheduled delivery'}:</strong> ${esc(order.delivery_date)} (${esc(order.time_slot)})</p>
+          ${isPickup ? `<p><strong>Pickup address:</strong> ${esc(order.address)}</p>` : ''}
+          <p><strong>Total (${paymentLabel}):</strong> ₹${esc(order.total)}</p>
           ${emailFooter}
         `
         tasks.push(

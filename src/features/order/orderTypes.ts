@@ -2,6 +2,8 @@ import type { CartItem } from '../cart/CartContext'
 import type { MenuData } from '../menu/menuData'
 import { basePrice, type Weight } from '../menu/pricing'
 
+export type FulfillmentType = 'delivery' | 'pickup'
+
 export type OrderStatus =
   | 'placed'
   | 'confirmed'
@@ -47,6 +49,7 @@ export interface OrderRecord {
   order_number: string
   user_id: string
   status: OrderStatus
+  fulfillment_type?: FulfillmentType
   customer_name: string
   phone: string
   address: string
@@ -68,6 +71,15 @@ export interface OrderRecord {
   created_at: string
   order_items?: OrderItemRecord[]
   order_status_history?: OrderStatusHistoryRecord[]
+  counts_toward_loyalty?: boolean
+  loyalty_reward_applied?: boolean
+  loyalty_stamps_cost?: number
+}
+
+export function orderItemWeightLabel(w: number, productName?: string): string {
+  if (w === 0.5 && productName && /cupcake|reward/i.test(productName)) return 'Box of 6'
+  if (w === 1 && productName && /cupcake/i.test(productName)) return 'Box of 12'
+  return w === 0.5 ? '½ kg' : `${w} kg`
 }
 
 export const STATUS_STEPS: { key: Exclude<OrderStatus, 'cancelled'>; label: string; hint: string }[] = [
@@ -87,6 +99,39 @@ export const STATUS_LABEL: Record<OrderStatus, string> = {
   out_for_delivery: 'Out for delivery',
   delivered: 'Delivered',
   cancelled: 'Cancelled',
+}
+
+export const isPickupOrder = (order?: Pick<OrderRecord, 'fulfillment_type'> | null): boolean =>
+  order?.fulfillment_type === 'pickup'
+
+export function statusLabelFor(status: OrderStatus, fulfillment?: FulfillmentType): string {
+  if (fulfillment === 'pickup') {
+    if (status === 'out_for_delivery') return 'Ready for pickup'
+    if (status === 'delivered') return 'Picked up'
+  }
+  return STATUS_LABEL[status]
+}
+
+export function statusStepsFor(
+  fulfillment?: FulfillmentType,
+): { key: Exclude<OrderStatus, 'cancelled'>; label: string; hint: string }[] {
+  if (fulfillment !== 'pickup') return STATUS_STEPS
+  return STATUS_STEPS.map((s) => {
+    if (s.key === 'out_for_delivery') {
+      return { ...s, label: 'Ready for pickup', hint: 'Packed and waiting at our Podanur kitchen' }
+    }
+    if (s.key === 'delivered') {
+      return { ...s, label: 'Picked up', hint: 'Collected — enjoy your celebration!' }
+    }
+    return s
+  })
+}
+
+export function displayOrderAddress(order: Pick<OrderRecord, 'address' | 'fulfillment_type'>): string {
+  if (order.fulfillment_type === 'pickup') {
+    return order.address.replace(/^Self-Pickup:\s*/i, '')
+  }
+  return order.address
 }
 
 export function formatDateTimeIST(iso: string): string {
@@ -111,6 +156,9 @@ export function reorderAtCurrentPrices(
   const skipped: string[] = []
 
   for (const item of orderItems) {
+    if (Number(item.unit_price) === 0 || /\(Free Reward\)/i.test(item.product_name)) {
+      continue
+    }
     const product =
       (item.product_id ? menu.products.find((p) => p.id === item.product_id) : undefined) ??
       menu.products.find((p) => p.name.toLowerCase() === item.product_name.toLowerCase())

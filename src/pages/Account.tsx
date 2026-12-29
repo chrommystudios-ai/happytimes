@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { ChevronRight, LayoutDashboard, LogOut, MapPin, Package, UserCog } from 'lucide-react'
+import LoyaltyStampCard from '../components/LoyaltyStampCard'
 import { ButtonLink } from '../components/ui/Button'
 import Card from '../components/ui/Card'
 import SectionTitle from '../components/ui/SectionTitle'
@@ -77,6 +78,8 @@ export default function Account() {
               Sign out
             </button>
           </Card>
+
+          <LoyaltyStampCard />
 
           {/* Admin Quick Card */}
           {isAdmin && (

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Link, Navigate, useNavigate } from 'react-router-dom'
-import { Check, Minus, Plus, Trash2 } from 'lucide-react'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
+import { Check, Gift, MapPin, Minus, Plus, Store, Trash2, Truck } from 'lucide-react'
 import CouponBox from '../components/CouponBox'
 import Button from '../components/ui/Button'
 import Card from '../components/ui/Card'
@@ -12,7 +12,7 @@ import SectionTitle from '../components/ui/SectionTitle'
 import { ListPageSkeleton, Skeleton } from '../components/ui/Skeleton'
 import StripedSection from '../components/ui/StripedSection'
 import { useAuth, type AppUser } from '../features/auth/AuthContext'
-import { useCart, type CartItem } from '../features/cart/CartContext'
+import { useCart, type CartItem, type LoyaltyReward } from '../features/cart/CartContext'
 import { getPendingPhoto, removePendingPhoto, setPendingPhoto } from '../features/cart/photoStore'
 import DeliveryCalendar from '../features/checkout/DeliveryCalendar'
 import { clearCheckoutDraft, loadCheckoutDraft, saveCheckoutDraft, type CheckoutStep } from '../features/checkout/draftStore'
@@ -24,8 +24,11 @@ import {
   SCHEDULE_STEP_FIELDS,
   type CheckoutFormValues,
 } from '../features/checkout/schema'
+import { useLoyalty } from '../features/loyalty/useLoyalty'
 import { useMenu } from '../features/menu/useMenu'
 import { basePrice, inr, weightLabel, type Weight } from '../features/menu/pricing'
+import type { FulfillmentType } from '../features/order/orderTypes'
+import { useBusinessDetails } from '../lib/siteConfig'
 import { supabase } from '../lib/supabase'
 
 interface StoreSettings {
@@ -35,6 +38,8 @@ interface StoreSettings {
   time_slots: string[]
   standard_lead_hours: number
   custom_lead_hours: number
+  pickup_enabled: boolean
+  pickup_instructions: string
 }
 
 interface SavedAddress {
@@ -55,6 +60,8 @@ const DEFAULT_SETTINGS: StoreSettings = {
   time_slots: ['10-12', '12-2', '2-4', '4-6', '6-8'],
   standard_lead_hours: 48,
   custom_lead_hours: 72,
+  pickup_enabled: true,
+  pickup_instructions: '',
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -68,10 +75,28 @@ const STEPS: { id: CheckoutStep; label: string }[] = [
 
 export default function Checkout() {
   const { user, loading: authLoading } = useAuth()
-  const { items } = useCart()
+  const { items, loyaltyReward } = useCart()
+  const { products } = useMenu()
+  const loyalty = useLoyalty()
+  const [searchParams] = useSearchParams()
   const [orderPlaced, setOrderPlaced] = useState(false)
 
-  if (authLoading) {
+  const isStandaloneReward = searchParams.get('reward') === 'only'
+  const rewardProductIdParam = searchParams.get('product') ?? ''
+  const rewardEggParam: 'egg' | 'eggless' = searchParams.get('egg') === 'eggless' ? 'eggless' : 'egg'
+
+  const resolvedStandaloneReward = useMemo<LoyaltyReward | null>(() => {
+    if (!isStandaloneReward) return null
+    const cupcakes = products.filter((p) => p.kind === 'cupcake')
+    const match = cupcakes.find((c) => c.id === rewardProductIdParam) ?? cupcakes[0]
+    if (!match) return null
+    return { productId: match.id, productName: match.name, egg: rewardEggParam }
+  }, [isStandaloneReward, products, rewardProductIdParam, rewardEggParam])
+
+  const candidateReward = isStandaloneReward ? resolvedStandaloneReward : loyaltyReward
+  const awaitingLoyalty = Boolean(candidateReward || isStandaloneReward) && loyalty.loading
+
+  if (authLoading || awaitingLoyalty) {
     return (
       <StripedSection className="min-h-[60vh] px-4 py-10">
         <div className="mx-auto max-w-3xl">
@@ -88,26 +113,63 @@ export default function Checkout() {
     return <Navigate to="/login" replace />
   }
 
-  if (!orderPlaced && items.length === 0) {
+  const canClaimReward = Boolean(candidateReward && loyalty.loyaltyEnabled && loyalty.canClaim)
+  const checkoutItems = isStandaloneReward ? [] : items
+
+  if (!orderPlaced && checkoutItems.length === 0 && !canClaimReward) {
     return <Navigate to="/cart" replace />
   }
 
-  return <CheckoutFlow key={user.id} user={user} orderPlaced={orderPlaced} onOrderPlaced={() => setOrderPlaced(true)} />
+  return (
+    <CheckoutFlow
+      key={`${user.id}-${isStandaloneReward ? 'reward-only' : 'cart'}`}
+      user={user}
+      orderPlaced={orderPlaced}
+      onOrderPlaced={() => setOrderPlaced(true)}
+      standaloneReward={isStandaloneReward && canClaimReward ? resolvedStandaloneReward : null}
+      isStandaloneReward={isStandaloneReward}
+    />
+  )
 }
 
 function CheckoutFlow({
   user,
   orderPlaced,
   onOrderPlaced,
+  standaloneReward,
+  isStandaloneReward,
 }: {
   user: AppUser
   orderPlaced: boolean
   onOrderPlaced: () => void
+  standaloneReward: LoyaltyReward | null
+  isStandaloneReward: boolean
 }) {
-  const { items, coupon, discount, photoVersion, setQuantity, remove, clear } = useCart()
+  const {
+    items,
+    coupon,
+    discount,
+    fulfillment,
+    setFulfillment,
+    loyaltyReward,
+    setLoyaltyReward,
+    photoVersion,
+    setQuantity,
+    remove,
+    clear,
+  } = useCart()
   const { profile } = useAuth()
+  const loyalty = useLoyalty()
+  const business = useBusinessDetails()
   const { products, options } = useMenu()
   const nav = useNavigate()
+
+  const activeReward = isStandaloneReward
+    ? standaloneReward
+    : loyalty.loyaltyEnabled && (loyalty.loading || loyalty.canClaim)
+      ? loyaltyReward
+      : null
+  const checkoutItems = useMemo(() => (isStandaloneReward ? [] : items), [isStandaloneReward, items])
 
   const initialDraft = useMemo(() => loadCheckoutDraft(user.id), [user.id])
   const [step, setStep] = useState<CheckoutStep>(() => initialDraft?.step ?? 1)
@@ -139,8 +201,12 @@ function CheckoutFlow({
   const idempotencyKeyRef = useRef<string>(crypto.randomUUID())
   const submittingRef = useRef(false)
   const cartFingerprint = useMemo(
-    () => items.map((i) => `${i.id}:${i.quantity}:${i.weightKg}:${(i.optionIds ?? []).join(',')}`).join('|'),
-    [items],
+    () =>
+      [
+        checkoutItems.map((i) => `${i.id}:${i.quantity}:${i.weightKg}:${(i.optionIds ?? []).join(',')}`).join('|'),
+        activeReward ? `reward:${activeReward.productId}:${activeReward.egg}:${isStandaloneReward ? 'only' : 'with'}` : '',
+      ].join('::'),
+    [checkoutItems, activeReward, isStandaloneReward],
   )
   useEffect(() => {
     idempotencyKeyRef.current = crypto.randomUUID()
@@ -148,7 +214,7 @@ function CheckoutFlow({
 
   // Longest lead time across every item in the cart applies to the whole order
   const custom72hItems = useMemo(() => {
-    return items.filter((item) => {
+    return checkoutItems.filter((item) => {
       if (item.needs72h || item.photoName || item.photoPath || getPendingPhoto(item.id)) return true
       return (item.optionIds ?? []).some((id) => {
         const found = options.find((o) => o.id === id || `${o.type}:${o.name}` === id)
@@ -156,7 +222,7 @@ function CheckoutFlow({
       })
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items, options, photoTick, photoVersion])
+  }, [checkoutItems, options, photoTick, photoVersion])
 
   const hasCustom72h = custom72hItems.length > 0
   const leadHours = hasCustom72h ? settings.custom_lead_hours : settings.standard_lead_hours
@@ -176,6 +242,7 @@ function CheckoutFlow({
     // @ts-expect-error zod v4 optional().default() input vs output inference with RHF
     resolver: zodResolver(checkoutSchema),
     defaultValues: {
+      fulfillment_type: fulfillment,
       selected_address_id: initialDraft?.values.selected_address_id ?? 'new',
       customer_name: initialDraft?.values.customer_name ?? profile?.full_name ?? user.fullName ?? '',
       phone: initialDraft?.values.phone ?? profile?.phone ?? '',
@@ -194,6 +261,7 @@ function CheckoutFlow({
   })
 
   const watchedValues = useWatch({ control })
+  const isPickup = settings.pickup_enabled && watchedValues.fulfillment_type === 'pickup'
   const selectedAddressId = watchedValues.selected_address_id ?? 'new'
   const selectedDate = watchedValues.delivery_date ?? ''
   const selectedPincode = (watchedValues.pincode ?? '').trim()
@@ -220,7 +288,7 @@ function CheckoutFlow({
       const [{ data: s, error: sErr }, { data: bad, error: bErr }, { data: addrRows }] = await Promise.all([
         supabase
           .from('settings')
-          .select('delivery_fee,eggless_surcharge,serviceable_pincodes,time_slots,standard_lead_hours,custom_lead_hours')
+          .select('delivery_fee,eggless_surcharge,serviceable_pincodes,time_slots,standard_lead_hours,custom_lead_hours,pickup_enabled,pickup_instructions')
           .eq('id', 1)
           .maybeSingle(),
         supabase.rpc('unavailable_dates', { p_from: minDate, p_to: maxDate }),
@@ -239,6 +307,8 @@ function CheckoutFlow({
       }
 
       if (s) {
+        const sRow = s as Record<string, unknown>
+        const pickupOk = sRow.pickup_enabled !== false
         setSettings({
           delivery_fee: Number(s.delivery_fee ?? 60),
           eggless_surcharge: Number(s.eggless_surcharge ?? 0),
@@ -246,7 +316,13 @@ function CheckoutFlow({
           time_slots: s.time_slots?.length ? s.time_slots : DEFAULT_SETTINGS.time_slots,
           standard_lead_hours: Number(s.standard_lead_hours ?? 48),
           custom_lead_hours: Number(s.custom_lead_hours ?? 72),
+          pickup_enabled: pickupOk,
+          pickup_instructions: typeof sRow.pickup_instructions === 'string' ? sRow.pickup_instructions : '',
         })
+        if (!pickupOk) {
+          setValue('fulfillment_type', 'delivery')
+          setFulfillment('delivery')
+        }
       }
       if (Array.isArray(bad)) {
         setUnavailable(new Set(bad.map((d) => String(d).slice(0, 10))))
@@ -272,7 +348,7 @@ function CheckoutFlow({
     return () => {
       alive = false
     }
-  }, [minDate, maxDate, initialDraft, setValue])
+  }, [minDate, maxDate, initialDraft, setValue, setFulfillment])
 
   // Refresh live capacity & blocked dates whenever returning to this tab
   useEffect(() => {
@@ -295,7 +371,7 @@ function CheckoutFlow({
 
   // Live unit price aligned with latest menu + settings (final price still verified on server)
   const livePricing = useMemo(() => {
-    return items.map((item) => {
+    return checkoutItems.map((item) => {
       const prod =
         products.find((p) => p.id === item.cakeId) ??
         products.find((p) => p.name.toLowerCase() === item.name.toLowerCase())
@@ -313,19 +389,26 @@ function CheckoutFlow({
         basePrice(prod, weight) + optsPrice + (item.egg === 'eggless' ? settings.eggless_surcharge : 0)
       return { id: item.id, unitPrice: liveUnit }
     })
-  }, [items, products, options, settings.eggless_surcharge])
+  }, [checkoutItems, products, options, settings.eggless_surcharge])
 
   const liveSubtotal = useMemo(
     () =>
-      items.reduce((sum, item) => {
+      checkoutItems.reduce((sum, item) => {
         const match = livePricing.find((p) => p.id === item.id)
         return sum + (match ? match.unitPrice : item.unitPrice) * item.quantity
       }, 0),
-    [items, livePricing],
+    [checkoutItems, livePricing],
   )
 
-  const effectiveDiscount = coupon ? Math.min(liveSubtotal, discount) : 0
-  const total = Math.max(0, liveSubtotal - effectiveDiscount) + settings.delivery_fee
+  const effectiveDiscount = checkoutItems.length > 0 && coupon ? Math.min(liveSubtotal, discount) : 0
+  const effectiveDeliveryFee = isPickup ? 0 : settings.delivery_fee
+  const total = Math.max(0, liveSubtotal - effectiveDiscount) + effectiveDeliveryFee
+
+  function chooseFulfillment(next: FulfillmentType) {
+    clearErrors(['address', 'pincode'])
+    setValue('fulfillment_type', next, { shouldValidate: true })
+    setFulfillment(next)
+  }
 
   // Pincode check state
   const validPinFormat = /^[0-9]{6}$/.test(selectedPincode)
@@ -358,6 +441,7 @@ function CheckoutFlow({
   async function validateDeliveryStep(): Promise<boolean> {
     const ok = await trigger([...DELIVERY_STEP_FIELDS], { shouldFocus: true })
     if (!ok) return false
+    if (watchedValues.fulfillment_type === 'pickup') return true
     const pin = (watchedValues.pincode ?? '').trim()
     if (settings.serviceable_pincodes.length > 0 && !settings.serviceable_pincodes.includes(pin)) {
       setError(
@@ -443,9 +527,11 @@ function CheckoutFlow({
       setSubmitError('Order service is temporarily unavailable.')
       return
     }
+    const isOrderPickup = values.fulfillment_type === 'pickup'
     if (
+      !isOrderPickup &&
       settings.serviceable_pincodes.length > 0 &&
-      !settings.serviceable_pincodes.includes(values.pincode.trim())
+      !settings.serviceable_pincodes.includes((values.pincode ?? '').trim())
     ) {
       setStep(1)
       setError('pincode', {
@@ -458,13 +544,17 @@ function CheckoutFlow({
       setError('delivery_date', { message: 'That delivery date is unavailable. Please choose another.' })
       return
     }
+    if (activeReward && (!loyalty.loyaltyEnabled || !loyalty.canClaim)) {
+      setSubmitError('You need 6 confirmed orders to redeem a free Box of 6 Cupcakes.')
+      return
+    }
 
     submittingRef.current = true
     setPlacing(true)
     try {
       // 1. Resolve live product UUIDs & upload any pending reference photos
       const payloadItems = []
-      for (const item of items) {
+      for (const item of checkoutItems) {
         const productId = resolveProductId(item)
         if (!productId) {
           throw new Error(`Could not match "${item.name}" to the live menu. Please re-add it from the menu.`)
@@ -498,18 +588,23 @@ function CheckoutFlow({
       const cleanPhone = normalizeIndianPhone(values.phone)
       const { data: order, error: rpcErr } = await supabase.rpc('place_order', {
         p: {
+          fulfillment_type: values.fulfillment_type,
           customer_name: values.customer_name.trim(),
           phone: cleanPhone,
-          address: values.address.trim(),
-          landmark: values.landmark?.trim() || null,
-          pincode: values.pincode.trim(),
+          address: isOrderPickup ? null : (values.address ?? '').trim(),
+          landmark: isOrderPickup ? null : values.landmark?.trim() || null,
+          pincode: isOrderPickup ? null : (values.pincode ?? '').trim(),
           delivery_date: values.delivery_date,
           time_slot: values.time_slot,
           occasion: values.occasion?.trim() || null,
           occasion_date: values.occasion_date || null,
           person_name: values.person_name?.trim() || null,
           notes: values.notes?.trim() || null,
-          coupon_code: coupon?.code ?? null,
+          coupon_code: checkoutItems.length > 0 ? coupon?.code ?? null : null,
+          claim_loyalty_reward: Boolean(activeReward),
+          reward_cupcake: activeReward
+            ? { product_id: activeReward.productId, egg: activeReward.egg }
+            : null,
           items: payloadItems,
         },
         p_idempotency_key: idempotencyKeyRef.current,
@@ -522,15 +617,15 @@ function CheckoutFlow({
           setValue('delivery_date', '')
           setStep(2)
           setError('delivery_date', {
-            message: 'That delivery date just filled up or became unavailable — please choose another open date.',
+            message: 'That date just filled up or became unavailable — please choose another open date.',
           })
           return
         }
         throw new Error(msg)
       }
 
-      // 3. Optionally save new address to user's address book (best-effort)
-      if (values.save_address && selectedAddressId === 'new') {
+      // 3. Optionally save new address to user's address book (delivery only, best-effort)
+      if (!isOrderPickup && values.save_address && selectedAddressId === 'new') {
         void supabase
           .from('user_addresses')
           .insert({
@@ -538,24 +633,40 @@ function CheckoutFlow({
             label: 'Saved from checkout',
             recipient_name: values.customer_name.trim(),
             phone: cleanPhone,
-            address: values.address.trim(),
+            address: (values.address ?? '').trim(),
             landmark: values.landmark?.trim() || null,
-            pincode: values.pincode.trim(),
+            pincode: (values.pincode ?? '').trim(),
             is_default: addresses.length === 0,
           })
           .then(() => {}, () => {})
       }
 
       // 4. Snapshot receipt items, then clear cart & draft ONLY after server confirms
-      const receiptItems = items.map((i) => ({
-        name: `${i.name} (${weightLabel(i.weightKg)})`,
-        quantity: i.quantity,
-        price: livePricing.find((p) => p.id === i.id)?.unitPrice ?? i.unitPrice,
-        detail: i.egg === 'eggless' ? 'Eggless' : undefined,
-      }))
+      const receiptItems = checkoutItems.map((i) => {
+        const prod = products.find((p) => p.id === i.cakeId)
+        return {
+          name: `${i.name} (${weightLabel(i.weightKg, prod?.kind)})`,
+          quantity: i.quantity,
+          price: livePricing.find((p) => p.id === i.id)?.unitPrice ?? i.unitPrice,
+          detail: i.egg === 'eggless' ? 'Eggless' : undefined,
+        }
+      })
+      if (activeReward) {
+        receiptItems.push({
+          name: `${activeReward.productName} Cupcakes (Box of 6 · Free Reward)`,
+          quantity: 1,
+          price: 0,
+          detail: activeReward.egg === 'eggless' ? 'Eggless' : undefined,
+        })
+      }
       onOrderPlaced()
       clearCheckoutDraft()
-      clear()
+      if (isStandaloneReward) {
+        if (loyaltyReward) setLoyaltyReward(null)
+      } else {
+        clear()
+      }
+      loyalty.refresh()
 
       // 5. Best-effort owner email notification through Edge Function
       void supabase.functions.invoke('notify-owner', { body: { order_id: order.id } }).catch(() => {})
@@ -577,7 +688,7 @@ function CheckoutFlow({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <SectionTitle as="h1">Checkout</SectionTitle>
           <span className="rounded-full bg-berry px-3.5 py-1 text-xs font-bold text-white shadow-soft">
-            Cash on Delivery
+            {isPickup ? 'Pay at Pickup' : 'Cash on Delivery'}
           </span>
         </div>
 
@@ -608,7 +719,7 @@ function CheckoutFlow({
                     >
                       {completed ? <Check size={12} strokeWidth={3} aria-hidden="true" /> : s.id}
                     </span>
-                    <span className="truncate">{s.label}</span>
+                    <span className="truncate">{s.id === 1 ? (isPickup ? 'Pickup' : 'Delivery') : s.label}</span>
                   </button>
                 </li>
               )
@@ -626,20 +737,98 @@ function CheckoutFlow({
           {/* Active Step Form */}
           <Card>
             <form onSubmit={(e) => void handleSubmit(onSubmit as never)(e)} noValidate className="grid gap-5">
-              {/* STEP 1: DELIVERY */}
+              {/* STEP 1: DELIVERY OR PICKUP */}
               {step === 1 && (
                 <div className="grid gap-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h2 className="text-xl font-black text-coral">1. Delivery details</h2>
-                    <Link to="/account/addresses" className="text-xs font-bold text-berry underline">
-                      Manage saved addresses
-                    </Link>
+                    <h2 className="text-xl font-black text-coral">
+                      {isPickup ? '1. Pickup & contact details' : '1. Delivery details'}
+                    </h2>
+                    {!isPickup && (
+                      <Link to="/account/addresses" className="text-xs font-bold text-berry underline">
+                        Manage saved addresses
+                      </Link>
+                    )}
                   </div>
                   <p className="text-xs text-ink/75">
-                    We only collect contact &amp; delivery details necessary to prepare and deliver your order.
+                    {isPickup
+                      ? 'Collect fresh from our Podanur kitchen with zero delivery fee. Enter your contact info so we can coordinate pickup.'
+                      : 'We only collect contact & delivery details necessary to prepare and deliver your order.'}
                   </p>
 
-                  {addressesLoading ? (
+                  {settings.pickup_enabled && (
+                    <div className="grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="Fulfillment option">
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={!isPickup}
+                        onClick={() => chooseFulfillment('delivery')}
+                        className={`flex flex-col items-start gap-0.5 rounded-2xl border-2 px-3.5 py-3 text-left transition ${
+                          !isPickup
+                            ? 'border-berry bg-pink/65 text-berry shadow-soft'
+                            : 'border-ink/15 bg-white text-ink hover:bg-pink/25'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-1.5 text-xs font-black sm:text-sm">
+                          <Truck size={15} aria-hidden="true" />
+                          Home Delivery
+                        </span>
+                        <span className="text-[11px] font-semibold opacity-80">
+                          Delivery fee {inr(settings.delivery_fee)}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={isPickup}
+                        onClick={() => chooseFulfillment('pickup')}
+                        className={`flex flex-col items-start gap-0.5 rounded-2xl border-2 px-3.5 py-3 text-left transition ${
+                          isPickup
+                            ? 'border-berry bg-pink/65 text-berry shadow-soft'
+                            : 'border-ink/15 bg-white text-ink hover:bg-pink/25'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-1.5 text-xs font-black sm:text-sm">
+                          <Store size={15} aria-hidden="true" />
+                          Self-Pickup
+                        </span>
+                        <span className="text-[11px] font-semibold text-[#1D6B4A]">
+                          Free (₹0) · Podanur
+                        </span>
+                      </button>
+                    </div>
+                  )}
+
+                  {isPickup && (
+                    <div className="rounded-2xl border border-berry/20 bg-pink/40 p-3.5 text-xs text-ink">
+                      <div className="flex items-start gap-2.5">
+                        <MapPin size={16} className="mt-0.5 shrink-0 text-berry" aria-hidden="true" />
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <p className="font-black text-berry">Kitchen Pickup Point · {business.name}</p>
+                          <p className="leading-relaxed text-ink/85">
+                            {business.address || '21, RAJARAJESHWARI LAYOUT, SRINIVASA NAGAR, Coimbatore South, Podanur, Coimbatore, Tamil Nadu - 641023'}
+                          </p>
+                          <p className="text-ink/75">Hours: {business.hours}</p>
+                          {settings.pickup_instructions && (
+                            <p className="font-bold text-berry">Note: {settings.pickup_instructions}</p>
+                          )}
+                          <a
+                            href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                              business.address || 'Happy Times Bakes Podanur Coimbatore 641023',
+                            )}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-block pt-0.5 font-bold text-berry underline"
+                          >
+                            View kitchen on Google Maps ↗
+                          </a>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {!isPickup && (addressesLoading ? (
                     <Skeleton className="h-12 w-full rounded-xl" />
                   ) : addresses.length > 0 && (
                     <div className="grid gap-2">
@@ -696,7 +885,7 @@ function CheckoutFlow({
                         </button>
                       </div>
                     </div>
-                  )}
+                  ))}
 
                   <div className="grid gap-3 sm:grid-cols-2">
                     <label className="grid gap-1 text-sm font-bold">
@@ -720,67 +909,71 @@ function CheckoutFlow({
                     </label>
                   </div>
 
-                  <label className="grid gap-1 text-sm font-bold">
-                    Delivery address *
-                    <textarea
-                      {...register('address')}
-                      rows={2}
-                      autoComplete="street-address"
-                      placeholder="House / flat no., building, street, area"
-                      className={inputCls}
-                    />
-                    {errors.address && <span className="text-xs text-berry">{errors.address.message}</span>}
-                  </label>
+                  {!isPickup && (
+                    <>
+                      <label className="grid gap-1 text-sm font-bold">
+                        Delivery address *
+                        <textarea
+                          {...register('address')}
+                          rows={2}
+                          autoComplete="street-address"
+                          placeholder="House / flat no., building, street, area"
+                          className={inputCls}
+                        />
+                        {errors.address && <span className="text-xs text-berry">{errors.address.message}</span>}
+                      </label>
 
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <label className="grid gap-1 text-sm font-bold">
-                      Landmark
-                      <input {...register('landmark')} placeholder="Near park or gate" className={inputCls} />
-                      {errors.landmark && <span className="text-xs text-berry">{errors.landmark.message}</span>}
-                    </label>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <label className="grid gap-1 text-sm font-bold">
+                          Landmark
+                          <input {...register('landmark')} placeholder="Near park or gate" className={inputCls} />
+                          {errors.landmark && <span className="text-xs text-berry">{errors.landmark.message}</span>}
+                        </label>
 
-                    <label className="grid gap-1 text-sm font-bold">
-                      Pincode *
-                      <input
-                        {...register('pincode')}
-                        inputMode="numeric"
-                        maxLength={6}
-                        placeholder="560001"
-                        className={inputCls}
-                      />
-                      {errors.pincode ? (
-                        <span className="text-xs text-berry">{errors.pincode.message}</span>
-                      ) : validPinFormat ? (
-                        pincodeServiceable ? (
-                          <span className="text-xs font-bold text-emerald-700">
-                            {pincodeRestricted
-                              ? `Delivery available for ${selectedPincode}.`
-                              : `Pincode ${selectedPincode} accepted.`}
-                          </span>
-                        ) : (
-                          <span className="text-xs font-bold text-berry">
-                            Sorry, we currently deliver only to: {settings.serviceable_pincodes.join(', ')}
-                          </span>
-                        )
-                      ) : (
-                        pincodeRestricted && (
-                          <span className="text-xs font-normal text-ink/70">
-                            Serviceable pincodes: {settings.serviceable_pincodes.join(', ')}
-                          </span>
-                        )
+                        <label className="grid gap-1 text-sm font-bold">
+                          Pincode *
+                          <input
+                            {...register('pincode')}
+                            inputMode="numeric"
+                            maxLength={6}
+                            placeholder="560001"
+                            className={inputCls}
+                          />
+                          {errors.pincode ? (
+                            <span className="text-xs text-berry">{errors.pincode.message}</span>
+                          ) : validPinFormat ? (
+                            pincodeServiceable ? (
+                              <span className="text-xs font-bold text-emerald-700">
+                                {pincodeRestricted
+                                  ? `Delivery available for ${selectedPincode}.`
+                                  : `Pincode ${selectedPincode} accepted.`}
+                              </span>
+                            ) : (
+                              <span className="text-xs font-bold text-berry">
+                                Sorry, we currently deliver only to: {settings.serviceable_pincodes.join(', ')}
+                              </span>
+                            )
+                          ) : (
+                            pincodeRestricted && (
+                              <span className="text-xs font-normal text-ink/70">
+                                Serviceable pincodes: {settings.serviceable_pincodes.join(', ')}
+                              </span>
+                            )
+                          )}
+                        </label>
+                      </div>
+
+                      {selectedAddressId === 'new' && (
+                        <label className="flex cursor-pointer items-center gap-2 text-sm font-bold text-ink">
+                          <input
+                            type="checkbox"
+                            {...register('save_address')}
+                            className="h-4 w-4 accent-berry"
+                          />
+                          <span>Save this address to my account</span>
+                        </label>
                       )}
-                    </label>
-                  </div>
-
-                  {selectedAddressId === 'new' && (
-                    <label className="flex cursor-pointer items-center gap-2 text-sm font-bold text-ink">
-                      <input
-                        type="checkbox"
-                        {...register('save_address')}
-                        className="h-4 w-4 accent-berry"
-                      />
-                      <span>Save this address to my account</span>
-                    </label>
+                    </>
                   )}
 
                   <div className="flex justify-end pt-2">
@@ -808,13 +1001,13 @@ function CheckoutFlow({
                     </p>
                     <p className="mt-0.5 text-ink/80">
                       {hasCustom72h
-                        ? `Longest lead time in your cart sets delivery from ${formatDisplayDate(minDate)} (${custom72hItems.map((i) => i.name).join(', ')}).`
-                        : `Earliest available delivery date is ${formatDisplayDate(minDate)}.`}
+                        ? `Longest lead time in your cart sets ${isPickup ? 'pickup' : 'delivery'} from ${formatDisplayDate(minDate)} (${custom72hItems.map((i) => i.name).join(', ')}).`
+                        : `Earliest available ${isPickup ? 'pickup' : 'delivery'} date is ${formatDisplayDate(minDate)}.`}
                     </p>
                   </div>
 
                   <div>
-                    <p className="mb-1 text-sm font-bold">Delivery date *</p>
+                    <p className="mb-1 text-sm font-bold">{isPickup ? 'Pickup date *' : 'Delivery date *'}</p>
                     <Controller
                       name="delivery_date"
                       control={control}
@@ -839,12 +1032,12 @@ function CheckoutFlow({
                   </div>
 
                   <div>
-                    <p className="mb-1.5 text-sm font-bold">Delivery time slot *</p>
+                    <p className="mb-1.5 text-sm font-bold">{isPickup ? 'Pickup time slot *' : 'Delivery time slot *'}</p>
                     <Controller
                       name="time_slot"
                       control={control}
                       render={({ field }) => (
-                        <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Delivery time slot">
+                        <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={isPickup ? 'Pickup time slot' : 'Delivery time slot'}>
                           {settings.time_slots.map((slot) => {
                             const active = field.value === slot
                             return (
@@ -917,18 +1110,18 @@ function CheckoutFlow({
                   </div>
 
                   <label className="grid gap-1 text-sm font-bold">
-                    Delivery notes
+                    {isPickup ? 'Pickup notes' : 'Delivery notes'}
                     <textarea
                       {...register('notes')}
                       rows={2}
-                      placeholder="Gate code, call on arrival…"
+                      placeholder={isPickup ? 'Packing request, who is collecting…' : 'Gate code, call on arrival…'}
                       className={inputCls}
                     />
                   </label>
 
                   <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-between">
                     <Button type="button" variant="ghost" onClick={() => setStep(1)} className="w-full sm:w-auto">
-                      ← Back to delivery
+                      ← Back to {isPickup ? 'pickup details' : 'delivery'}
                     </Button>
                     <Button type="button" onClick={() => void handleStepClick(3)} className="w-full sm:w-auto">
                       Review order →
@@ -945,7 +1138,9 @@ function CheckoutFlow({
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div className="rounded-xl border border-ink/15 bg-white p-3 text-sm">
                       <div className="flex items-center justify-between gap-2">
-                        <p className="text-xs font-black uppercase tracking-wide text-coral">Deliver to</p>
+                        <p className="text-xs font-black uppercase tracking-wide text-coral">
+                          {isPickup ? 'Pickup from' : 'Deliver to'}
+                        </p>
                         <button
                           type="button"
                           onClick={() => setStep(1)}
@@ -956,10 +1151,17 @@ function CheckoutFlow({
                       </div>
                       <p className="mt-1 font-bold">{watchedValues.customer_name}</p>
                       <p className="text-xs text-ink/80">{watchedValues.phone}</p>
-                      <p className="mt-1 text-xs text-ink/80">
-                        {watchedValues.address}
-                        {watchedValues.landmark ? `, ${watchedValues.landmark}` : ''} — {watchedValues.pincode}
-                      </p>
+                      {isPickup ? (
+                        <p className="mt-1 text-xs text-ink/80">
+                          <strong>Self-Pickup:</strong>{' '}
+                          {business.address || '21, RAJARAJESHWARI LAYOUT, SRINIVASA NAGAR, Coimbatore South, Podanur, Coimbatore, Tamil Nadu - 641023'}
+                        </p>
+                      ) : (
+                        <p className="mt-1 text-xs text-ink/80">
+                          {watchedValues.address}
+                          {watchedValues.landmark ? `, ${watchedValues.landmark}` : ''} — {watchedValues.pincode}
+                        </p>
+                      )}
                     </div>
 
                     <div className="rounded-xl border border-ink/15 bg-white p-3 text-sm">
@@ -1003,8 +1205,9 @@ function CheckoutFlow({
                       </Link>
                     </div>
                     <ul className="divide-y divide-ink/10">
-                      {items.map((item) => {
+                      {checkoutItems.map((item) => {
                         const unit = livePricing.find((p) => p.id === item.id)?.unitPrice ?? item.unitPrice
+                        const matchedProd = products.find((p) => p.id === item.cakeId)
                         const pendingFile = getPendingPhoto(item.id)
                         const optList = Object.entries(item.options ?? {}).map(([, v]) =>
                           Array.isArray(v) ? v.join(', ') : v,
@@ -1014,7 +1217,7 @@ function CheckoutFlow({
                             <div className="flex items-start justify-between gap-2">
                               <div>
                                 <p className="font-bold">
-                                  {item.quantity} × {item.name} ({weightLabel(item.weightKg)})
+                                  {item.quantity} × {item.name} ({weightLabel(item.weightKg, matchedProd?.kind)})
                                 </p>
                                 <p className="text-xs text-ink/80">
                                   {item.egg === 'eggless' ? 'Eggless' : 'With egg'}
@@ -1040,6 +1243,24 @@ function CheckoutFlow({
                           </li>
                         )
                       })}
+                      {activeReward && (
+                        <li className="py-2.5 text-sm">
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <p className="inline-flex flex-wrap items-center gap-1.5 font-bold">
+                                <span>1 × {activeReward.productName} Cupcakes (Box of 6)</span>
+                                <span className="rounded-pill bg-[#E6F4ED] px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#1D6B4A]">
+                                  Loyalty Reward
+                                </span>
+                              </p>
+                              <p className="text-xs text-ink/80">
+                                {activeReward.egg === 'eggless' ? 'Eggless' : 'With egg'} · 6 stamps redeemed
+                              </p>
+                            </div>
+                            <span className="shrink-0 font-bold text-[#1D6B4A]">Free (₹0)</span>
+                          </div>
+                        </li>
+                      )}
                     </ul>
                   </div>
 
@@ -1065,7 +1286,15 @@ function CheckoutFlow({
                         <Link to="/refund-policy" target="_blank" rel="noreferrer" className="text-berry underline">
                           Cancellation &amp; Refund Policy
                         </Link>
-                        , and confirm payment by <strong>Cash on Delivery</strong> ({inr(total)}).
+                        , and confirm payment by{' '}
+                        <strong>
+                          {isPickup
+                            ? total === 0
+                              ? 'Self-Pickup (Free · ₹0)'
+                              : 'Pay at Pickup (Cash / UPI)'
+                            : 'Cash on Delivery'}
+                        </strong>{' '}
+                        ({inr(total)}).
                       </span>
                     </label>
                     {errors.accept_terms && (
@@ -1096,7 +1325,11 @@ function CheckoutFlow({
                     >
                       {placing || isSubmitting
                         ? 'Placing your order…'
-                        : `Place order (COD) · ${inr(total)}`}
+                        : isPickup
+                          ? total === 0
+                            ? 'Place free pickup order · ₹0'
+                            : `Place pickup order · ${inr(total)}`
+                          : `Place order (COD) · ${inr(total)}`}
                     </Button>
                   </div>
                 </div>
@@ -1114,7 +1347,8 @@ function CheckoutFlow({
             </div>
 
             <ul className="divide-y divide-ink/15">
-              {items.map((item) => {
+              {checkoutItems.map((item) => {
+                const matchedProd = products.find((p) => p.id === item.cakeId)
                 const pendingFile = getPendingPhoto(item.id)
                 const needsReattach = Boolean(item.photoName && !pendingFile && !item.photoPath)
                 const optList = Object.entries(item.options ?? {}).map(([, v]) =>
@@ -1127,7 +1361,7 @@ function CheckoutFlow({
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <p className="font-bold">
-                          {item.name} · {weightLabel(item.weightKg)}
+                          {item.name} · {weightLabel(item.weightKg, matchedProd?.kind)}
                         </p>
                         <p className="text-xs text-ink/75">
                           {item.egg === 'eggless' ? 'Eggless' : 'With egg'}
@@ -1219,11 +1453,33 @@ function CheckoutFlow({
                   </li>
                 )
               })}
+              {activeReward && (
+                <li className="py-3 text-sm">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-start gap-2.5">
+                      <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[#E6F4ED] text-[#1D6B4A]">
+                        <Gift size={15} aria-hidden="true" />
+                      </span>
+                      <div>
+                        <p className="font-bold text-ink">
+                          {activeReward.productName} Cupcakes · Box of 6
+                        </p>
+                        <p className="text-xs text-ink/75">
+                          {activeReward.egg === 'eggless' ? 'Eggless' : 'With egg'} · Free Loyalty Reward
+                        </p>
+                      </div>
+                    </div>
+                    <p className="shrink-0 font-bold text-[#1D6B4A]">Free (₹0)</p>
+                  </div>
+                </li>
+              )}
             </ul>
 
-            <div className="mt-4 border-t border-ink/20 pt-3">
-              <CouponBox subtotal={liveSubtotal} />
-            </div>
+            {checkoutItems.length > 0 && (
+              <div className="mt-4 border-t border-ink/20 pt-3">
+                <CouponBox subtotal={liveSubtotal} />
+              </div>
+            )}
 
             <dl className="mt-4 space-y-1 border-t border-ink/20 pt-3 text-sm">
               <div className="flex justify-between">
@@ -1237,16 +1493,20 @@ function CheckoutFlow({
                 </div>
               )}
               <div className="flex justify-between">
-                <dt>Delivery fee</dt>
-                <dd className="font-bold">{inr(settings.delivery_fee)}</dd>
+                <dt>{isPickup ? 'Self-Pickup' : 'Delivery fee'}</dt>
+                <dd className={`font-bold ${isPickup ? 'text-[#1D6B4A]' : ''}`}>
+                  {isPickup ? 'Free (₹0)' : inr(settings.delivery_fee)}
+                </dd>
               </div>
               <div className="flex justify-between border-t border-ink/20 pt-2 text-base font-black text-berry">
-                <dt>Total (Cash on Delivery)</dt>
+                <dt>{isPickup ? 'Total (Pay at Pickup)' : 'Total (Cash on Delivery)'}</dt>
                 <dd>{inr(total)}</dd>
               </div>
             </dl>
             <p className="mt-2 text-xs text-ink/75">
-              Cash on Delivery only — pay in cash or UPI when your cake arrives. Final prices are verified on the server.
+              {isPickup
+                ? 'Pay in cash or UPI when collecting your order from our Podanur kitchen. Final prices are verified on the server.'
+                : 'Cash on Delivery only — pay in cash or UPI when your cake arrives. Final prices are verified on the server.'}
             </p>
           </Card>
         </div>

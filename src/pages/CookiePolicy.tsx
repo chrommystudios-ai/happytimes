@@ -55,8 +55,13 @@ export default function CookiePolicy() {
                 and Google OAuth redirects.
               </li>
               <li>
-                <strong>Shopping cart &amp; promo state (<code>happytimes.cart.v1</code>, <code>happytimes.coupon.v1</code>):</strong>{' '}
-                preserves your selected cakes while browsing; cleared automatically on sign-out.
+                <strong>
+                  Shopping cart, fulfillment &amp; rewards state (<code>happytimes.cart.v1</code>,{' '}
+                  <code>happytimes.coupon.v1</code>, <code>happytimes.fulfillment.v1</code>,{' '}
+                  <code>happytimes.loyalty_reward.v1</code>):
+                </strong>{' '}
+                preserves your selected cakes, delivery or pickup choice, and stamp reward while browsing; cleared
+                automatically on sign-out.
               </li>
               <li>
                 <strong>Checkout progress &amp; reference photos (<code>happytimes.checkout.v1</code>, IndexedDB{' '}

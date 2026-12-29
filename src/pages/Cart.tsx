@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowRight, Minus, Pencil, Plus, ShoppingBag, Sparkles, Trash2 } from 'lucide-react'
+import { ArrowRight, Gift, MapPin, Minus, Pencil, Plus, ShoppingBag, Sparkles, Store, Trash2, Truck } from 'lucide-react'
 import CouponBox from '../components/CouponBox'
+import LoyaltyStampCard from '../components/LoyaltyStampCard'
 import Button, { ButtonLink } from '../components/ui/Button'
 import Card from '../components/ui/Card'
 import SectionTitle from '../components/ui/SectionTitle'
@@ -10,8 +11,10 @@ import StripedSection from '../components/ui/StripedSection'
 import { useAuth } from '../features/auth/AuthContext'
 import { useCart, type CartItem } from '../features/cart/CartContext'
 import { getPendingPhoto } from '../features/cart/photoStore'
+import { useLoyalty } from '../features/loyalty/useLoyalty'
 import { basePrice, inr, weightLabel, type Weight } from '../features/menu/pricing'
 import { useMenu } from '../features/menu/useMenu'
+import { useBusinessDetails } from '../lib/siteConfig'
 import { supabase } from '../lib/supabase'
 
 function PhotoThumb({ itemId }: { itemId: string; photoVersion: number }) {
@@ -29,39 +32,62 @@ function PhotoThumb({ itemId }: { itemId: string; photoVersion: number }) {
 }
 
 export default function Cart() {
-  const { items, subtotal, coupon, discount, photoVersion, setQuantity, remove, updateItem, restoreItem } = useCart()
+  const {
+    items,
+    subtotal,
+    coupon,
+    discount,
+    fulfillment,
+    setFulfillment,
+    loyaltyReward,
+    setLoyaltyReward,
+    photoVersion,
+    setQuantity,
+    remove,
+    updateItem,
+    restoreItem,
+  } = useCart()
   const { user, needsProfile, openLogin } = useAuth()
+  const loyalty = useLoyalty()
+  const business = useBusinessDetails()
   const menu = useMenu()
   const nav = useNavigate()
 
   const [deliveryFee, setDeliveryFee] = useState(60)
   const [egglessSurcharge, setEgglessSurcharge] = useState(0)
+  const [pickupEnabled, setPickupEnabled] = useState(true)
+  const [pickupInstructions, setPickupInstructions] = useState('')
   const [settingsLoaded, setSettingsLoaded] = useState(!supabase)
   const [priceNotices, setPriceNotices] = useState<string[]>([])
   const [lastRemoved, setLastRemoved] = useState<{ item: CartItem; photo?: File } | null>(null)
   const checkedRef = useRef(false)
 
-  // Fetch live delivery_fee and eggless_surcharge when opening /cart
+  // Fetch live delivery_fee, eggless_surcharge & pickup availability when opening /cart
   useEffect(() => {
     if (!supabase) return
     let alive = true
     void supabase
       .from('settings')
-      .select('delivery_fee,eggless_surcharge')
+      .select('delivery_fee,eggless_surcharge,pickup_enabled,pickup_instructions')
       .eq('id', 1)
       .maybeSingle()
       .then(({ data }) => {
         if (!alive) return
         if (data) {
-          setDeliveryFee(Number(data.delivery_fee ?? 60))
-          setEgglessSurcharge(Number(data.eggless_surcharge ?? 0))
+          const row = data as Record<string, unknown>
+          setDeliveryFee(Number(row.delivery_fee ?? 60))
+          setEgglessSurcharge(Number(row.eggless_surcharge ?? 0))
+          const pEnabled = row.pickup_enabled !== false
+          setPickupEnabled(pEnabled)
+          setPickupInstructions(typeof row.pickup_instructions === 'string' ? row.pickup_instructions : '')
+          if (!pEnabled) setFulfillment('delivery')
         }
         setSettingsLoaded(true)
       })
     return () => {
       alive = false
     }
-  }, [])
+  }, [setFulfillment])
 
   // Compute availability & live price checks once live menu + settings arrive
   const availability = useMemo(() => {
@@ -142,9 +168,21 @@ export default function Cart() {
     setLastRemoved(null)
   }
 
+  const activeReward =
+    loyalty.loyaltyEnabled && (loyalty.loading || loyalty.canClaim) ? loyaltyReward : null
+
+  useEffect(() => {
+    if (user && !loyalty.loading && (!loyalty.loyaltyEnabled || !loyalty.canClaim) && loyaltyReward) {
+      setLoyaltyReward(null)
+    }
+  }, [user, loyalty.loading, loyalty.loyaltyEnabled, loyalty.canClaim, loyaltyReward, setLoyaltyReward])
+
   const hasUnavailable = availability.unavailableIds.size > 0
+  const hasCheckoutItems = items.length > 0 || Boolean(activeReward)
   const effectiveDiscount = coupon ? Math.min(subtotal, discount) : 0
-  const total = Math.max(0, subtotal - effectiveDiscount) + (items.length > 0 ? deliveryFee : 0)
+  const activeFulfillment = pickupEnabled ? fulfillment : 'delivery'
+  const effectiveDeliveryFee = hasCheckoutItems && activeFulfillment === 'delivery' ? deliveryFee : 0
+  const total = Math.max(0, subtotal - effectiveDiscount) + effectiveDeliveryFee
 
   return (
     <StripedSection className="min-h-[65vh] px-4 py-8">
@@ -182,7 +220,9 @@ export default function Cart() {
           </div>
         )}
 
-        {items.length === 0 ? (
+        <LoyaltyStampCard variant="cart" className="mt-6" />
+
+        {!hasCheckoutItems ? (
           <Card className="mt-6 py-10 text-center">
             <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-pink text-berry">
               <ShoppingBag size={24} aria-hidden="true" />
@@ -303,9 +343,100 @@ export default function Cart() {
               </AnimatePresence>
             </ul>
 
-            <div className="border-t border-ink/10 pt-4">
-              <CouponBox subtotal={subtotal} />
-            </div>
+            {activeReward && (
+              <div className="flex items-start justify-between gap-3 rounded-2xl border-2 border-berry/25 bg-gradient-to-r from-[#E6F4ED]/65 to-pink/35 p-3.5 text-sm">
+                <div className="flex items-start gap-3">
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#1D6B4A] text-white">
+                    <Gift size={18} aria-hidden="true" />
+                  </span>
+                  <div>
+                    <p className="inline-flex flex-wrap items-center gap-1.5 font-black text-ink">
+                      <span>{activeReward.productName} Cupcakes · Box of 6</span>
+                      <span className="rounded-pill bg-[#E6F4ED] px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#1D6B4A]">
+                        Loyalty Reward
+                      </span>
+                    </p>
+                    <p className="text-xs text-ink/75">
+                      {activeReward.egg === 'eggless' ? 'Eggless' : 'With egg'} · 6 stamps redeemed on order
+                    </p>
+                  </div>
+                </div>
+                <div className="flex shrink-0 flex-col items-end gap-1.5">
+                  <span className="font-black text-[#1D6B4A]">Free (₹0)</span>
+                  <button
+                    type="button"
+                    onClick={() => setLoyaltyReward(null)}
+                    aria-label="Remove loyalty reward"
+                    className="inline-flex items-center gap-1 rounded-full border border-berry/20 bg-white px-2.5 py-1 text-[11px] font-bold text-berry/80 transition hover:bg-pink hover:text-berry"
+                  >
+                    <Trash2 size={11} aria-hidden="true" />
+                    Remove
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {items.length > 0 && (
+              <div className="border-t border-ink/10 pt-4">
+                <CouponBox subtotal={subtotal} />
+              </div>
+            )}
+
+            {pickupEnabled && (
+              <div className="border-t border-ink/10 pt-4">
+                <p className="mb-2 text-xs font-black uppercase tracking-wider text-berry">
+                  How would you like to get your order?
+                </p>
+                <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Fulfillment method">
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={activeFulfillment === 'delivery'}
+                    onClick={() => setFulfillment('delivery')}
+                    className={`flex flex-col items-start gap-0.5 rounded-2xl border-2 px-3.5 py-2.5 text-left transition ${
+                      activeFulfillment === 'delivery'
+                        ? 'border-berry bg-pink/65 text-berry shadow-soft'
+                        : 'border-ink/15 bg-white text-ink hover:bg-pink/25'
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-1.5 text-xs font-black sm:text-sm">
+                      <Truck size={14} aria-hidden="true" />
+                      Home Delivery
+                    </span>
+                    <span className="text-[11px] font-semibold opacity-80">+{inr(deliveryFee)}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={activeFulfillment === 'pickup'}
+                    onClick={() => setFulfillment('pickup')}
+                    className={`flex flex-col items-start gap-0.5 rounded-2xl border-2 px-3.5 py-2.5 text-left transition ${
+                      activeFulfillment === 'pickup'
+                        ? 'border-berry bg-pink/65 text-berry shadow-soft'
+                        : 'border-ink/15 bg-white text-ink hover:bg-pink/25'
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-1.5 text-xs font-black sm:text-sm">
+                      <Store size={14} aria-hidden="true" />
+                      Self-Pickup
+                    </span>
+                    <span className="text-[11px] font-semibold text-[#1D6B4A]">Free (₹0)</span>
+                  </button>
+                </div>
+
+                {activeFulfillment === 'pickup' && (
+                  <div className="mt-2.5 flex items-start gap-2 rounded-2xl bg-pink/40 p-3 text-xs text-ink/85">
+                    <MapPin size={14} className="mt-0.5 shrink-0 text-berry" aria-hidden="true" />
+                    <div>
+                      <p className="font-bold text-ink">Pickup from {business.name} Kitchen</p>
+                      {business.address && <p className="mt-0.5 text-ink/75">{business.address}</p>}
+                      {pickupInstructions && <p className="mt-0.5 text-berry">{pickupInstructions}</p>}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             <dl className="space-y-1.5 border-t border-ink/10 pt-4 text-sm">
               <div className="flex justify-between">
@@ -319,11 +450,15 @@ export default function Cart() {
                 </div>
               )}
               <div className="flex justify-between">
-                <dt className="text-ink/75">Delivery fee</dt>
-                <dd className="font-bold">{inr(deliveryFee)}</dd>
+                <dt className="text-ink/75">
+                  {activeFulfillment === 'pickup' ? 'Self-Pickup' : 'Delivery fee'}
+                </dt>
+                <dd className={`font-bold ${activeFulfillment === 'pickup' ? 'text-[#1D6B4A]' : ''}`}>
+                  {activeFulfillment === 'pickup' ? 'Free (₹0)' : inr(deliveryFee)}
+                </dd>
               </div>
               <div className="flex justify-between border-t border-ink/10 pt-2.5 text-base font-black text-berry">
-                <dt>Total (Cash on Delivery)</dt>
+                <dt>{activeFulfillment === 'pickup' ? 'Total (Pay at Pickup)' : 'Total (Cash on Delivery)'}</dt>
                 <dd>{inr(total)}</dd>
               </div>
             </dl>

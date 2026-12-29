@@ -1,18 +1,23 @@
 import { useEffect, useMemo, useState } from 'react'
 import { motion } from 'framer-motion'
-import { Calendar, Image as ImageIcon, Search, X } from 'lucide-react'
+import { Calendar, Image as ImageIcon, MessageCircle, Search, X } from 'lucide-react'
 import Card from '../../components/ui/Card'
 import Select from '../../components/ui/Select'
 import { ListPageSkeleton } from '../../components/ui/Skeleton'
 import { formatDisplayDate, formatSlot, istDate } from '../../features/checkout/dates'
-import { inr, weightLabel } from '../../features/menu/pricing'
+import { inr } from '../../features/menu/pricing'
 import {
+  displayOrderAddress,
   formatDateTimeIST,
-  STATUS_LABEL,
+  isPickupOrder,
+  orderItemWeightLabel,
+  statusLabelFor,
+  type FulfillmentType,
   type OrderRecord,
   type OrderStatus,
 } from '../../features/order/orderTypes'
 import { readCache, writeCache } from '../../lib/cache'
+import { useBusinessDetails } from '../../lib/siteConfig'
 import { supabase } from '../../lib/supabase'
 
 const ALL_STATUSES: OrderStatus[] = [
@@ -49,7 +54,58 @@ const EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1]
 
 type OrdersCache = { orders: OrderRecord[]; dailyCap: number }
 
+function buildCustomerWhatsAppUrl(order: OrderRecord, businessName: string): string | null {
+  const digits = order.phone.replace(/\D/g, '')
+  if (digits.length < 10) return null
+  const waPhone = digits.length === 10 ? `91${digits}` : digits.startsWith('91') ? digits : `91${digits.slice(-10)}`
+  const pickup = isPickupOrder(order)
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://happytimes.vercel.app'
+  const trackUrl = `${origin}/track/${order.id}`
+
+  let statusLine: string
+  switch (order.status) {
+    case 'out_for_delivery':
+      statusLine = pickup
+        ? `Your order ${order.order_number} is packed and READY FOR PICKUP at our Podanur kitchen!`
+        : `Your order ${order.order_number} is OUT FOR DELIVERY and on the way to you!`
+      break
+    case 'delivered':
+      statusLine = pickup
+        ? `Thank you! Your order ${order.order_number} has been marked PICKED UP. Enjoy your celebration!`
+        : `Your order ${order.order_number} has been DELIVERED! Thank you for celebrating with ${businessName}.`
+      break
+    case 'confirmed':
+      statusLine = `Your order ${order.order_number} is CONFIRMED for ${formatDisplayDate(order.delivery_date)} (${formatSlot(order.time_slot)}).`
+      break
+    case 'baking':
+      statusLine = `Update on ${order.order_number}: Your order is freshly baking in the oven!`
+      break
+    case 'decorating':
+      statusLine = `Update on ${order.order_number}: We are adding the frosting & finishing touches now.`
+      break
+    case 'cancelled':
+      statusLine = `Update regarding order ${order.order_number}: Your order has been cancelled.`
+      break
+    default:
+      statusLine = `Hi ${order.customer_name}, we have received your order ${order.order_number} at ${businessName}!`
+  }
+
+  const lines = [
+    `Hi ${order.customer_name},`,
+    statusLine,
+    `${pickup ? 'Pickup slot' : 'Delivery slot'}: ${formatDisplayDate(order.delivery_date)} (${formatSlot(order.time_slot)})`,
+    pickup ? `Pickup at: ${displayOrderAddress(order)}` : null,
+    order.status !== 'cancelled'
+      ? `${pickup ? 'Pay at Pickup' : 'Total (COD)'}: ${inr(Number(order.total))}`
+      : null,
+    `Track order: ${trackUrl}`,
+  ].filter(Boolean)
+
+  return `https://wa.me/${waPhone}?text=${encodeURIComponent(lines.join('\n'))}`
+}
+
 export default function AdminOrders() {
+  const business = useBusinessDetails()
   const cached = readCache<OrdersCache>('admin:orders')
   const [orders, setOrders] = useState<OrderRecord[]>(() => cached?.orders ?? [])
   const [dailyCap, setDailyCap] = useState(() => cached?.dailyCap ?? 5)
@@ -57,6 +113,7 @@ export default function AdminOrders() {
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<OrderFilter>('active')
+  const [fulfillmentFilter, setFulfillmentFilter] = useState<'all' | FulfillmentType>('all')
   const [busyId, setBusyId] = useState<string | null>(null)
   const [photos, setPhotos] = useState<Record<string, string>>({})
   const [notice, setNotice] = useState('')
@@ -104,6 +161,7 @@ export default function AdminOrders() {
   const grouped = useMemo(() => {
     const q = query.trim().toLowerCase()
     const filtered = orders.filter((o) => {
+      if (fulfillmentFilter !== 'all' && (o.fulfillment_type ?? 'delivery') !== fulfillmentFilter) return false
       if (filter === 'new' && o.status !== 'placed') return false
       if (filter === 'active' && (o.status === 'delivered' || o.status === 'cancelled')) return false
       if (filter === 'delivered' && o.status !== 'delivered') return false
@@ -113,7 +171,8 @@ export default function AdminOrders() {
         o.order_number.toLowerCase().includes(q) ||
         o.customer_name.toLowerCase().includes(q) ||
         o.phone.includes(q) ||
-        o.pincode.includes(q)
+        o.pincode.includes(q) ||
+        (isPickupOrder(o) ? 'pickup' : 'delivery').includes(q)
       )
     })
     const map = new Map<string, OrderRecord[]>()
@@ -123,7 +182,7 @@ export default function AdminOrders() {
       map.set(o.delivery_date, list)
     }
     return [...map.entries()]
-  }, [orders, filter, query])
+  }, [orders, filter, fulfillmentFilter, query])
 
   async function onStatusChange(orderId: string, nextStatus: OrderStatus) {
     if (!supabase) return
@@ -138,8 +197,10 @@ export default function AdminOrders() {
       setNotice(err.message)
     } else if (data) {
       const updated = data as Partial<OrderRecord>
+      const existing = orders.find((o) => o.id === orderId)
+      const ft = updated.fulfillment_type ?? existing?.fulfillment_type
       setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, ...updated } : o)))
-      setNotice(`Updated ${updated.order_number ?? 'order'} to ${STATUS_LABEL[nextStatus]}.`)
+      setNotice(`Updated ${updated.order_number ?? 'order'} to ${statusLabelFor(nextStatus, ft)}.`)
       void supabase.functions
         .invoke('notify-owner', { body: { order_id: orderId, event: 'status_changed' } })
         .catch(() => {})
@@ -243,17 +304,41 @@ export default function AdminOrders() {
           </div>
         </div>
 
-        <label className="relative min-w-[220px] flex-1 sm:max-w-xs">
-          <span className="sr-only">Search orders</span>
-          <Search size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink/45" aria-hidden="true" />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search HT-#, customer, phone…"
-            className="h-10 w-full rounded-full border border-ink/15 bg-cream pl-9 pr-4 text-sm shadow-soft focus:border-berry focus:outline-none"
-          />
-        </label>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-full bg-cream p-1 shadow-soft" role="group" aria-label="Filter by fulfillment">
+            {(
+              [
+                { id: 'all', label: 'All types' },
+                { id: 'delivery', label: 'Delivery' },
+                { id: 'pickup', label: 'Self-Pickup' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={fulfillmentFilter === opt.id}
+                onClick={() => setFulfillmentFilter(opt.id)}
+                className={`h-8 rounded-full px-3 text-xs font-bold transition ${
+                  fulfillmentFilter === opt.id ? 'bg-berry text-white shadow-soft' : 'text-berry/80 hover:bg-pink/50'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          <label className="relative min-w-[200px] flex-1 sm:max-w-xs">
+            <span className="sr-only">Search orders</span>
+            <Search size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink/45" aria-hidden="true" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search HT-#, customer, phone…"
+              className="h-10 w-full rounded-full border border-ink/15 bg-cream pl-9 pr-4 text-sm shadow-soft focus:border-berry focus:outline-none"
+            />
+          </label>
+        </div>
       </div>
 
       {/* Grouped Orders */}
@@ -274,14 +359,23 @@ export default function AdminOrders() {
               </span>
             </h2>
 
-            {list.map((order) => (
+            {list.map((order) => {
+              const waUrl = buildCustomerWhatsAppUrl(order, business.name)
+              return (
               <Card key={order.id} className="grid gap-3">
                 <div className="flex flex-wrap items-start justify-between gap-3 border-b border-ink/10 pb-3">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="text-lg font-black text-berry">{order.order_number}</p>
                       <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${STATUS_BADGE[order.status]}`}>
-                        {STATUS_LABEL[order.status]}
+                        {statusLabelFor(order.status, order.fulfillment_type)}
+                      </span>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                          isPickupOrder(order) ? 'bg-[#DFF2E6] text-[#1D6B4A]' : 'bg-pink/70 text-berry'
+                        }`}
+                      >
+                        {isPickupOrder(order) ? 'Self-Pickup' : 'Home Delivery'}
                       </span>
                     </div>
                     <p className="mt-0.5 text-xs text-ink/65">
@@ -289,7 +383,7 @@ export default function AdminOrders() {
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-2 text-xs font-bold text-ink/75">
+                  <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-ink/75">
                     <span>Status</span>
                     <Select
                       variant="pill"
@@ -297,8 +391,23 @@ export default function AdminOrders() {
                       value={order.status}
                       disabled={busyId === order.id}
                       onChange={(next) => void onStatusChange(order.id, next as OrderStatus)}
-                      options={ALL_STATUSES.map((s) => ({ value: s, label: STATUS_LABEL[s] }))}
+                      options={ALL_STATUSES.map((s) => ({
+                        value: s,
+                        label: statusLabelFor(s, order.fulfillment_type),
+                      }))}
                     />
+                    {waUrl && (
+                      <a
+                        href={waUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        aria-label={`WhatsApp ${order.customer_name} about ${order.order_number}`}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[#1D6B4A]/20 bg-[#DFF2E6] px-3.5 text-xs font-bold text-[#1D6B4A] transition hover:bg-[#CEEAD9]"
+                      >
+                        <MessageCircle size={13} aria-hidden="true" />
+                        WhatsApp Customer
+                      </a>
+                    )}
                   </div>
                 </div>
 
@@ -308,16 +417,24 @@ export default function AdminOrders() {
                       {order.customer_name} · <span className="font-semibold text-ink/80">{order.phone}</span>
                     </p>
                     <p className="text-xs text-ink/75">
-                      {order.address}
+                      {isPickupOrder(order) ? 'Pickup: ' : ''}
+                      {displayOrderAddress(order)}
                       {order.landmark ? `, ${order.landmark}` : ''} — {order.pincode}
                     </p>
                   </div>
 
                   <div className="sm:text-right">
-                    <p className="font-black text-berry">{inr(Number(order.total))} (COD)</p>
+                    <p className="font-black text-berry">
+                      {inr(Number(order.total))} ({isPickupOrder(order) ? 'Pay at Pickup' : 'COD'})
+                    </p>
                     {Number(order.discount_amount ?? 0) > 0 && (
                       <p className="mt-0.5 inline-block rounded-full bg-pink/65 px-2.5 py-0.5 text-[11px] font-bold text-berry">
                         Coupon {order.coupon_code ? `${order.coupon_code} ` : ''}(-{inr(Number(order.discount_amount))})
+                      </p>
+                    )}
+                    {order.loyalty_reward_applied && (
+                      <p className="mt-0.5 inline-block rounded-full bg-[#DFF2E6] px-2.5 py-0.5 text-[11px] font-bold text-[#1D6B4A]">
+                        Loyalty Reward · 6 stamps redeemed
                       </p>
                     )}
                     {(order.occasion || order.person_name) && (
@@ -338,10 +455,10 @@ export default function AdminOrders() {
                       <li key={item.id} className="rounded-xl bg-pink/35 p-3">
                         <div className="flex justify-between gap-2">
                           <span className="font-bold text-ink">
-                            {item.quantity} × {item.product_name} ({weightLabel(Number(item.weight_kg))})
+                            {item.quantity} × {item.product_name} ({orderItemWeightLabel(Number(item.weight_kg), item.product_name)})
                           </span>
-                          <span className="font-black text-berry">
-                            {inr(Number(item.unit_price) * item.quantity)}
+                          <span className={`font-black ${Number(item.unit_price) === 0 ? 'text-[#1D6B4A]' : 'text-berry'}`}>
+                            {Number(item.unit_price) === 0 ? 'Free (Reward)' : inr(Number(item.unit_price) * item.quantity)}
                           </span>
                         </div>
                         <p className="mt-0.5 text-xs text-ink/75">
@@ -378,7 +495,8 @@ export default function AdminOrders() {
                   })}
                 </ul>
               </Card>
-            ))}
+              )
+            })}
           </section>
         ))
       )}

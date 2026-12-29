@@ -13,11 +13,14 @@ import { useAuth } from '../features/auth/AuthContext'
 import { useCart } from '../features/cart/CartContext'
 import { formatDisplayDate, formatSlot } from '../features/checkout/dates'
 import { useMenu } from '../features/menu/useMenu'
-import { inr, weightLabel } from '../features/menu/pricing'
+import { inr } from '../features/menu/pricing'
 import {
+  displayOrderAddress,
   formatDateTimeIST,
+  isPickupOrder,
+  orderItemWeightLabel,
   reorderAtCurrentPrices,
-  STATUS_LABEL,
+  statusLabelFor,
   type OrderRecord,
   type OrderStatusHistoryRecord,
 } from '../features/order/orderTypes'
@@ -197,11 +200,16 @@ export default function Track() {
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink/15 pb-3">
                 <div>
                   <p className="text-xs uppercase tracking-wider text-ink/70">Order number</p>
-                  <p className="text-2xl font-black text-berry">{order.order_number}</p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-2xl font-black text-berry">{order.order_number}</p>
+                    <span className="rounded-full bg-pink/70 px-2.5 py-0.5 text-[11px] font-bold text-berry">
+                      {isPickupOrder(order) ? 'Self-Pickup' : 'Home Delivery'}
+                    </span>
+                  </div>
                 </div>
                 <div className="text-right">
                   <span className="inline-block rounded-full bg-berry px-3 py-1 text-xs font-bold text-white">
-                    {STATUS_LABEL[order.status]}
+                    {statusLabelFor(order.status, order.fulfillment_type)}
                   </span>
                   <p className="mt-1 text-xs text-ink/70" aria-live="polite">
                     {live ? '● Live updates active' : 'Connecting live updates…'}
@@ -210,7 +218,7 @@ export default function Track() {
               </div>
 
               <div className="mt-4">
-                <StatusTimeline status={order.status} history={history} />
+                <StatusTimeline status={order.status} fulfillmentType={order.fulfillment_type} history={history} />
               </div>
 
               {actionMsg && (
@@ -220,7 +228,7 @@ export default function Track() {
               )}
 
               <div className="mt-5 flex flex-wrap gap-3">
-                {order.order_items && order.order_items.length > 0 && (
+                {order.order_items && order.order_items.some((i) => Number(i.unit_price) > 0) && (
                   <Button type="button" onClick={onReorder}>
                     Reorder at current prices
                   </Button>
@@ -285,7 +293,9 @@ export default function Track() {
                   <dd>{formatDateTimeIST(order.created_at)}</dd>
                 </div>
                 <div>
-                  <dt className="font-bold text-ink/70">Delivery</dt>
+                  <dt className="font-bold text-ink/70">
+                    {isPickupOrder(order) ? 'Pickup schedule' : 'Delivery'}
+                  </dt>
                   <dd>
                     {formatDisplayDate(order.delivery_date)} · {formatSlot(order.time_slot)}
                   </dd>
@@ -297,9 +307,11 @@ export default function Track() {
                   </dd>
                 </div>
                 <div>
-                  <dt className="font-bold text-ink/70">Address</dt>
+                  <dt className="font-bold text-ink/70">
+                    {isPickupOrder(order) ? 'Pickup location' : 'Address'}
+                  </dt>
                   <dd>
-                    {order.address}
+                    {displayOrderAddress(order)}
                     {order.landmark ? `, ${order.landmark}` : ''} — {order.pincode}
                   </dd>
                 </div>
@@ -312,7 +324,7 @@ export default function Track() {
                     <li key={item.id} className="flex items-start justify-between gap-2 py-3 text-sm">
                       <div>
                         <p className="font-bold">
-                          {item.quantity} × {item.product_name} ({weightLabel(Number(item.weight_kg))})
+                          {item.quantity} × {item.product_name} ({orderItemWeightLabel(Number(item.weight_kg), item.product_name)})
                         </p>
                         <p className="text-ink/75">
                           {item.egg === 'eggless' ? 'Eggless' : 'With egg'}
@@ -324,7 +336,9 @@ export default function Track() {
                           </p>
                         )}
                       </div>
-                      <span className="font-bold text-berry">{inr(Number(item.unit_price) * item.quantity)}</span>
+                      <span className={`font-bold ${Number(item.unit_price) === 0 ? 'text-[#1D6B4A]' : 'text-berry'}`}>
+                        {Number(item.unit_price) === 0 ? 'Free' : inr(Number(item.unit_price) * item.quantity)}
+                      </span>
                     </li>
                   )
                 })}
@@ -342,11 +356,13 @@ export default function Track() {
                   </div>
                 )}
                 <div className="flex justify-between">
-                  <dt>Delivery fee</dt>
-                  <dd>{inr(Number(order.delivery_fee))}</dd>
+                  <dt>{isPickupOrder(order) ? 'Self-Pickup' : 'Delivery fee'}</dt>
+                  <dd className={isPickupOrder(order) ? 'font-bold text-[#1D6B4A]' : ''}>
+                    {isPickupOrder(order) ? 'Free (₹0)' : inr(Number(order.delivery_fee))}
+                  </dd>
                 </div>
                 <div className="flex justify-between font-black text-berry">
-                  <dt>Total (Cash on Delivery)</dt>
+                  <dt>{isPickupOrder(order) ? 'Total (Pay at Pickup)' : 'Total (Cash on Delivery)'}</dt>
                   <dd>{inr(Number(order.total))}</dd>
                 </div>
               </dl>
@@ -383,13 +399,19 @@ export default function Track() {
                     </button>
                     <ReceiptPrinter
                       store={business.name}
-                      address={[business.phone, 'Coimbatore · COD'].filter(Boolean).join(' · ')}
+                      address={[
+                        business.phone,
+                        isPickupOrder(order) ? 'Self-Pickup · Pay at Kitchen' : 'Coimbatore · COD',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
                       orderNumber={order.order_number}
                       slotLabel={formatSlot(order.time_slot)}
                       date={formatDisplayDate(order.delivery_date)}
                       customerName={order.customer_name}
+                      fulfillmentType={order.fulfillment_type}
                       items={(order.order_items ?? []).map((item) => ({
-                        name: `${item.product_name} (${weightLabel(Number(item.weight_kg))})`,
+                        name: `${item.product_name} (${orderItemWeightLabel(Number(item.weight_kg), item.product_name)})`,
                         quantity: item.quantity,
                         price: Number(item.unit_price),
                         detail: item.egg === 'eggless' ? 'Eggless' : undefined,

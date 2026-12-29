@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { motion } from 'framer-motion'
-import { Building2, CalendarOff, Check, Clock, MapPin, Plus, Sliders, Trash2, X } from 'lucide-react'
+import { Award, Building2, CalendarOff, Check, Clock, MapPin, Plus, Sliders, Store, Trash2, X } from 'lucide-react'
 import Button from '../../components/ui/Button'
 import Card from '../../components/ui/Card'
 import DatePicker from '../../components/ui/DatePicker'
@@ -21,6 +21,9 @@ type SettingsCache = {
   capacity: string
   deliveryFee: string
   eggless: string
+  pickupEnabled: boolean
+  pickupInstructions: string
+  loyaltyEnabled: boolean
   pincodes: string
   stdHours: string
   customHours: string
@@ -40,6 +43,9 @@ export default function AdminSettings() {
   const [capacity, setCapacity] = useState(() => cached?.capacity ?? '5')
   const [deliveryFee, setDeliveryFee] = useState(() => cached?.deliveryFee ?? '60')
   const [eggless, setEggless] = useState(() => cached?.eggless ?? '0')
+  const [pickupEnabled, setPickupEnabled] = useState(() => cached?.pickupEnabled ?? true)
+  const [pickupInstructions, setPickupInstructions] = useState(() => cached?.pickupInstructions ?? '')
+  const [loyaltyEnabled, setLoyaltyEnabled] = useState(() => cached?.loyaltyEnabled ?? true)
   const [pincodes, setPincodes] = useState(() => cached?.pincodes ?? '')
   const [stdHours, setStdHours] = useState(() => cached?.stdHours ?? '48')
   const [customHours, setCustomHours] = useState(() => cached?.customHours ?? '72')
@@ -78,6 +84,9 @@ export default function AdminSettings() {
         const nextCap = String(s.daily_capacity)
         const nextFee = String(s.delivery_fee)
         const nextEgg = String(s.eggless_surcharge)
+        const nextPickupEnabled = sRow.pickup_enabled !== false
+        const nextPickupInstructions = typeof sRow.pickup_instructions === 'string' ? sRow.pickup_instructions : ''
+        const nextLoyaltyEnabled = sRow.loyalty_enabled !== false
         const nextPins = (s.serviceable_pincodes ?? []).join(', ')
         const nextStd = String(s.standard_lead_hours)
         const nextCst = String(s.custom_lead_hours)
@@ -91,6 +100,9 @@ export default function AdminSettings() {
         setCapacity(nextCap)
         setDeliveryFee(nextFee)
         setEggless(nextEgg)
+        setPickupEnabled(nextPickupEnabled)
+        setPickupInstructions(nextPickupInstructions)
+        setLoyaltyEnabled(nextLoyaltyEnabled)
         setPincodes(nextPins)
         setStdHours(nextStd)
         setCustomHours(nextCst)
@@ -105,6 +117,9 @@ export default function AdminSettings() {
           capacity: nextCap,
           deliveryFee: nextFee,
           eggless: nextEgg,
+          pickupEnabled: nextPickupEnabled,
+          pickupInstructions: nextPickupInstructions,
+          loyaltyEnabled: nextLoyaltyEnabled,
           pincodes: nextPins,
           stdHours: nextStd,
           customHours: nextCst,
@@ -167,6 +182,9 @@ export default function AdminSettings() {
       .from('settings')
       .update({
         ...corePayload,
+        pickup_enabled: pickupEnabled,
+        pickup_instructions: pickupInstructions.trim(),
+        loyalty_enabled: loyaltyEnabled,
         business_name: businessName.trim() || 'Happy Times Bakes',
         business_address: businessAddress.trim(),
         contact_email: contactEmail.trim(),
@@ -315,6 +333,70 @@ export default function AdminSettings() {
                 <input type="number" min={0} className={input} value={eggless} onChange={(e) => setEggless(e.target.value)} />
               </label>
             </div>
+          </Card>
+
+          <Card className="grid gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink/10 pb-3">
+              <div className="flex items-center gap-2">
+                <Store size={16} className="text-berry" aria-hidden="true" />
+                <h2 className="text-lg font-black text-coral">Self-Pickup settings</h2>
+              </div>
+              <span
+                className={`rounded-full px-3 py-0.5 text-[11px] font-bold ${
+                  pickupEnabled ? 'bg-[#DFF2E6] text-[#1D6B4A]' : 'bg-ink/10 text-ink/60'
+                }`}
+              >
+                {pickupEnabled ? 'Enabled (₹0 fee)' : 'Disabled'}
+              </span>
+            </div>
+
+            <label className="flex cursor-pointer items-center gap-2.5 text-sm font-bold text-ink">
+              <input
+                type="checkbox"
+                checked={pickupEnabled}
+                onChange={(e) => setPickupEnabled(e.target.checked)}
+                className="h-4 w-4 accent-berry"
+              />
+              <span>Allow customers to choose Self-Pickup from our Podanur kitchen (₹0 fee)</span>
+            </label>
+
+            <label className="grid gap-1.5 text-xs font-bold text-ink/80">
+              Pickup instructions (shown on Cart, Checkout &amp; Track Order)
+              <input
+                className={input}
+                value={pickupInstructions}
+                onChange={(e) => setPickupInstructions(e.target.value)}
+                placeholder="Call 8072482840 when you reach Srinivasa Nagar corner"
+              />
+            </label>
+          </Card>
+
+          <Card className="grid gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink/10 pb-3">
+              <div className="flex items-center gap-2">
+                <Award size={16} className="text-berry" aria-hidden="true" />
+                <h2 className="text-lg font-black text-coral">Loyalty Stamp Card</h2>
+              </div>
+              <span
+                className={`rounded-full px-3 py-0.5 text-[11px] font-bold ${
+                  loyaltyEnabled ? 'bg-[#DFF2E6] text-[#1D6B4A]' : 'bg-ink/10 text-ink/60'
+                }`}
+              >
+                {loyaltyEnabled ? 'Active (6 orders)' : 'Paused'}
+              </span>
+            </div>
+
+            <label className="flex cursor-pointer items-center gap-2.5 text-sm font-bold text-ink">
+              <input
+                type="checkbox"
+                checked={loyaltyEnabled}
+                onChange={(e) => setLoyaltyEnabled(e.target.checked)}
+                className="h-4 w-4 accent-berry"
+              />
+              <span>
+                Award 1 stamp per confirmed paid order toward a Free Box of 6 Cupcakes at 6 stamps
+              </span>
+            </label>
           </Card>
 
           <Card className="grid gap-4">
