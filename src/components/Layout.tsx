@@ -72,17 +72,14 @@ export default function Layout() {
     return (
       <span className="inline-flex items-center gap-1.5">
         <span>{text}</span>
-        <motion.span
+        <span
           key={count}
-          initial={{ scale: 0.6 }}
-          animate={{ scale: 1 }}
-          transition={{ type: 'spring', stiffness: 520, damping: 22 }}
-          className={`inline-grid min-w-[20px] place-items-center rounded-full px-1.5 text-[11px] font-black leading-5 ${
+          className={`cb-cart-pop inline-grid min-w-[20px] place-items-center rounded-full px-1.5 text-[11px] font-black leading-5 will-change-transform ${
             active ? 'bg-white text-berry' : 'bg-berry text-white'
           }`}
         >
           {count}
-        </motion.span>
+        </span>
       </span>
     )
   }
@@ -389,19 +386,22 @@ export default function Layout() {
         <AnimatePresence>
           {lastAdded && (
             <motion.div
-              key={lastAdded.seq}
+              key="cart-added-toast"
               role="status"
-              initial={{ opacity: 0, y: 18, scale: 0.94 }}
+              initial={{ opacity: 0, y: 14, scale: 0.96 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 10, scale: 0.96 }}
-              transition={{ type: 'spring', stiffness: 420, damping: 28 }}
-              className="pointer-events-auto flex items-center gap-3 rounded-full border border-berry/15 bg-berry py-2 pl-2.5 pr-4 text-xs font-bold text-white shadow-soft sm:text-sm"
+              exit={{ opacity: 0, y: 8, scale: 0.97 }}
+              transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+              className="pointer-events-auto flex items-center gap-3 rounded-full border border-berry/15 bg-berry py-2 pl-2.5 pr-4 text-xs font-bold text-white shadow-soft will-change-transform sm:text-sm"
             >
-              <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-white text-berry">
+              <span
+                key={lastAdded.seq}
+                className="cb-cart-pop grid h-7 w-7 shrink-0 place-items-center rounded-full bg-white text-berry"
+              >
                 <Check size={15} strokeWidth={2.8} aria-hidden="true" />
               </span>
               <span className="truncate">
-                Added {lastAdded.name} · {weightLabel(lastAdded.weightKg)}
+                Added {lastAdded.name} · {weightLabel(lastAdded.weightKg, lastAdded.kind)}
               </span>
               <Link
                 to="/cart"

@@ -8,7 +8,7 @@ import StripedSection from '../components/ui/StripedSection'
 import Wordmark from '../components/ui/Wordmark'
 import { useAuth } from '../features/auth/AuthContext'
 import { useCart } from '../features/cart/CartContext'
-import { inr } from '../features/menu/pricing'
+import { inr, weightLabel } from '../features/menu/pricing'
 import { useMenu } from '../features/menu/useMenu'
 import { useBusinessDetails } from '../lib/siteConfig'
 
@@ -158,17 +158,18 @@ export default function Home() {
                     <button
                       key={w}
                       type="button"
-                      className="min-h-[44px] w-20 shrink-0 rounded-xl border border-berry/25 bg-pink/35 px-2 text-right font-bold text-berry transition hover:border-berry hover:bg-pink"
-                      aria-label={`Add ${p.name} ${w === 1 ? '1 kg' : 'half kg'} for ${inr(w === 1 ? p.p1 : p.p05)}`}
+                      className="min-h-[44px] w-20 shrink-0 rounded-xl border border-berry/25 bg-pink/35 px-2 text-right font-bold text-berry transition-[transform,background-color,border-color] duration-150 ease-out hover:border-berry hover:bg-pink active:scale-95"
+                      aria-label={`Add ${p.name} ${weightLabel(w, p.kind)} for ${inr(w === 1 ? p.p1 : p.p05)}`}
                       onClick={() => {
                         add({
                           cakeId: p.id,
                           name: p.name,
+                          kind: p.kind,
                           weightKg: w,
                           unitPrice: w === 1 ? p.p1 : p.p05,
                           quantity: 1,
                         })
-                        setAddedMsg(`Added ${p.name} (${w === 1 ? '1 kg' : '½ kg'}) to your cart`)
+                        setAddedMsg(`Added ${p.name} (${weightLabel(w, p.kind)}) to your cart`)
                       }}
                     >
                       {inr(w === 1 ? p.p1 : p.p05)}

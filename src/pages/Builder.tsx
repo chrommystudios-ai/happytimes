@@ -223,6 +223,7 @@ export default function Builder() {
     const payload = {
       cakeId: product.id,
       name: product.name,
+      kind: product.kind,
       weightKg: activeWeight,
       unitPrice: unit,
       quantity: editing?.quantity ?? 1,
@@ -504,20 +505,18 @@ export default function Builder() {
                 Back
               </Button>
               {last ? (
-                <motion.div whileTap={{ scale: 0.96 }}>
-                  <Button onClick={saveToCart}>
-                    {editing ? (
-                      `Save changes · ${inr(unit)}`
-                    ) : justAdded ? (
-                      <>
-                        <Check size={16} className="mr-1.5" aria-hidden="true" />
-                        Added to cart!
-                      </>
-                    ) : (
-                      `Add to cart · ${inr(unit)}`
-                    )}
-                  </Button>
-                </motion.div>
+                <Button onClick={saveToCart}>
+                  {editing ? (
+                    `Save changes · ${inr(unit)}`
+                  ) : justAdded ? (
+                    <span className="cb-cart-pop inline-flex items-center">
+                      <Check size={16} className="mr-1.5" aria-hidden="true" />
+                      Added to cart!
+                    </span>
+                  ) : (
+                    `Add to cart · ${inr(unit)}`
+                  )}
+                </Button>
               ) : (
                 <Button onClick={() => goToStep(safeStepIdx + 1)}>
                   Next

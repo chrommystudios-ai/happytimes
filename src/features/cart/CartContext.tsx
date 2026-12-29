@@ -9,12 +9,14 @@ import {
   removePendingPhoto,
   setPendingPhoto,
 } from './photoStore'
+import type { CategoryKind } from '../menu/menuData'
 import { validateCouponCode, type AppliedCoupon } from './coupons'
 
 export interface CartItem {
   id: string
   cakeId: string
   name: string
+  kind?: CategoryKind
   weightKg: number
   unitPrice: number // display only; server recomputes & Cart re-checks
   quantity: number
@@ -39,7 +41,7 @@ interface CartValue {
   discount: number
   setCoupon: (coupon: AppliedCoupon | null) => void
   photoVersion: number
-  lastAdded: { seq: number; name: string; weightKg: number } | null
+  lastAdded: { seq: number; name: string; weightKg: number; kind?: CategoryKind } | null
   dismissAdded: () => void
   drawerOpen: boolean
   openDrawer: () => void
@@ -98,7 +100,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [coupon, setCouponState] = useState<AppliedCoupon | null>(loadCoupon)
   const [photoVersion, setPhotoVersion] = useState(0)
   const [drawerOpen, setDrawerOpen] = useState(false)
-  const [lastAdded, setLastAdded] = useState<{ seq: number; name: string; weightKg: number } | null>(null)
+  const [lastAdded, setLastAdded] = useState<{
+    seq: number
+    name: string
+    weightKg: number
+    kind?: CategoryKind
+  } | null>(null)
   const addedTimerRef = useRef<number | null>(null)
   const uploadingRef = useRef<Set<string>>(new Set())
 
@@ -248,7 +255,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
     if (showToast) {
       if (addedTimerRef.current) window.clearTimeout(addedTimerRef.current)
-      setLastAdded({ seq: Date.now() + Math.random(), name: item.name, weightKg: item.weightKg })
+      setLastAdded({ seq: Date.now() + Math.random(), name: item.name, weightKg: item.weightKg, kind: item.kind })
       addedTimerRef.current = window.setTimeout(() => setLastAdded(null), 2600)
     }
     return targetId

@@ -36,7 +36,7 @@ export default function Menu() {
 
   function handleQuickAdd(p: (typeof products)[number], w: 1 | 0.5) {
     const price = w === 1 ? p.p1 : p.p05
-    add({ cakeId: p.id, name: p.name, weightKg: w, unitPrice: price, quantity: 1 })
+    add({ cakeId: p.id, name: p.name, kind: p.kind, weightKg: w, unitPrice: price, quantity: 1 })
     const key = `${p.id}:${w}`
     setJustAddedKey(key)
     if (timerRef.current) window.clearTimeout(timerRef.current)
@@ -149,11 +149,10 @@ export default function Menu() {
                         const btnKey = `${p.id}:${w}`
                         const isAdded = justAddedKey === btnKey
                         return (
-                          <motion.button
+                          <button
                             type="button"
                             key={w}
-                            whileTap={{ scale: 0.92 }}
-                            className={`flex min-h-[40px] w-[74px] shrink-0 items-center justify-center gap-1 rounded-xl border px-1 text-xs font-black sm:min-h-[42px] sm:w-[88px] sm:text-sm ${
+                            className={`flex min-h-[40px] w-[74px] shrink-0 items-center justify-center gap-1 rounded-xl border px-1 text-xs font-black transition-[transform,background-color,border-color,color] duration-150 ease-out active:scale-95 sm:min-h-[42px] sm:w-[88px] sm:text-sm ${
                               isAdded
                                 ? 'border-berry bg-berry text-white shadow-soft'
                                 : 'border-berry/25 bg-pink/35 text-berry hover:border-berry hover:bg-pink'
@@ -162,7 +161,7 @@ export default function Menu() {
                             onClick={() => handleQuickAdd(p, w)}
                           >
                             {isAdded ? (
-                              <span className="inline-flex items-center gap-1 text-white">
+                              <span className="cb-cart-pop inline-flex items-center gap-1 text-white">
                                 <Check size={13} strokeWidth={3} aria-hidden="true" /> Added
                               </span>
                             ) : (
@@ -171,7 +170,7 @@ export default function Menu() {
                                 {inr(price)}
                               </span>
                             )}
-                          </motion.button>
+                          </button>
                         )
                       })}
                     </li>

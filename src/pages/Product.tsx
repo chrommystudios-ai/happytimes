@@ -123,6 +123,7 @@ export default function Product() {
                 add({
                   cakeId: product.id,
                   name: product.name,
+                  kind: product.kind,
                   weightKg: activeWeight,
                   unitPrice: price,
                   quantity: 1,
