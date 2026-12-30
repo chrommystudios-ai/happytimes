@@ -192,7 +192,7 @@ export default function Menu() {
           </ButtonLink>
         </div>
         <p className="mt-4 text-center text-xs font-medium text-ink/75">
-          Tap any price pill to add directly to your cart · Cash on Delivery · Delivery fee {inr(settings.deliveryFee)} shown upfront
+          Tap any price pill to add directly to your cart · Cash on Delivery · Coimbatore delivery fee {inr(settings.deliveryFee)} shown upfront
         </p>
       </div>
     </StripedSection>

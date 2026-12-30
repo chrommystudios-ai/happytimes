@@ -19,6 +19,7 @@ import { clearCheckoutDraft, loadCheckoutDraft, saveCheckoutDraft, type Checkout
 import { formatDisplayDate, formatSlot, maxDeliveryDate, minDeliveryDate } from '../features/checkout/dates'
 import {
   checkoutSchema,
+  COIMBATORE_PIN_RE,
   DELIVERY_STEP_FIELDS,
   normalizeIndianPhone,
   SCHEDULE_STEP_FIELDS,
@@ -412,9 +413,11 @@ function CheckoutFlow({
 
   // Pincode check state
   const validPinFormat = /^[0-9]{6}$/.test(selectedPincode)
+  const isCoimbatorePin = !validPinFormat || COIMBATORE_PIN_RE.test(selectedPincode)
   const pincodeRestricted = settings.serviceable_pincodes.length > 0
   const pincodeServiceable =
-    !validPinFormat || !pincodeRestricted || settings.serviceable_pincodes.includes(selectedPincode)
+    !validPinFormat ||
+    (isCoimbatorePin && (!pincodeRestricted || settings.serviceable_pincodes.includes(selectedPincode)))
 
   function selectSavedAddress(addr: SavedAddress) {
     clearErrors(DELIVERY_STEP_FIELDS)
@@ -443,6 +446,14 @@ function CheckoutFlow({
     if (!ok) return false
     if (watchedValues.fulfillment_type === 'pickup') return true
     const pin = (watchedValues.pincode ?? '').trim()
+    if (!COIMBATORE_PIN_RE.test(pin)) {
+      setError(
+        'pincode',
+        { message: 'Home delivery is available in Coimbatore only (641xxx pincodes).' },
+        { shouldFocus: true },
+      )
+      return false
+    }
     if (settings.serviceable_pincodes.length > 0 && !settings.serviceable_pincodes.includes(pin)) {
       setError(
         'pincode',
@@ -528,10 +539,18 @@ function CheckoutFlow({
       return
     }
     const isOrderPickup = values.fulfillment_type === 'pickup'
+    const pinTrimmed = (values.pincode ?? '').trim()
+    if (!isOrderPickup && !COIMBATORE_PIN_RE.test(pinTrimmed)) {
+      setStep(1)
+      setError('pincode', {
+        message: 'Home delivery is available in Coimbatore only (641xxx pincodes).',
+      })
+      return
+    }
     if (
       !isOrderPickup &&
       settings.serviceable_pincodes.length > 0 &&
-      !settings.serviceable_pincodes.includes((values.pincode ?? '').trim())
+      !settings.serviceable_pincodes.includes(pinTrimmed)
     ) {
       setStep(1)
       setError('pincode', {
@@ -774,7 +793,7 @@ function CheckoutFlow({
                           Home Delivery
                         </span>
                         <span className="text-[11px] font-semibold opacity-80">
-                          Delivery fee {inr(settings.delivery_fee)}
+                          Coimbatore · +{inr(settings.delivery_fee)}
                         </span>
                       </button>
 
@@ -931,12 +950,12 @@ function CheckoutFlow({
                         </label>
 
                         <label className="grid gap-1 text-sm font-bold">
-                          Pincode *
+                          Pincode (Coimbatore only) *
                           <input
                             {...register('pincode')}
                             inputMode="numeric"
                             maxLength={6}
-                            placeholder="560001"
+                            placeholder="641023"
                             className={inputCls}
                           />
                           {errors.pincode ? (
@@ -944,9 +963,11 @@ function CheckoutFlow({
                           ) : validPinFormat ? (
                             pincodeServiceable ? (
                               <span className="text-xs font-bold text-emerald-700">
-                                {pincodeRestricted
-                                  ? `Delivery available for ${selectedPincode}.`
-                                  : `Pincode ${selectedPincode} accepted.`}
+                                Delivery available in Coimbatore ({selectedPincode}).
+                              </span>
+                            ) : !isCoimbatorePin ? (
+                              <span className="text-xs font-bold text-berry">
+                                Home delivery is available in Coimbatore only (641xxx pincodes). Switch to Self-Pickup to collect from Podanur.
                               </span>
                             ) : (
                               <span className="text-xs font-bold text-berry">
@@ -954,11 +975,11 @@ function CheckoutFlow({
                               </span>
                             )
                           ) : (
-                            pincodeRestricted && (
-                              <span className="text-xs font-normal text-ink/70">
-                                Serviceable pincodes: {settings.serviceable_pincodes.join(', ')}
-                              </span>
-                            )
+                            <span className="text-xs font-normal text-ink/70">
+                              {pincodeRestricted
+                                ? `Coimbatore pincodes: ${settings.serviceable_pincodes.join(', ')}`
+                                : 'Coimbatore home delivery only (641xxx pincodes).'}
+                            </span>
                           )}
                         </label>
                       </div>
@@ -1249,15 +1270,15 @@ function CheckoutFlow({
                             <div>
                               <p className="inline-flex flex-wrap items-center gap-1.5 font-bold">
                                 <span>1 × {activeReward.productName} Cupcakes (Box of 6)</span>
-                                <span className="rounded-pill bg-[#E6F4ED] px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#1D6B4A]">
-                                  Loyalty Reward
+                                <span className="rounded-xl bg-berry px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-cream">
+                                  Cupcake Reward
                                 </span>
                               </p>
                               <p className="text-xs text-ink/80">
-                                {activeReward.egg === 'eggless' ? 'Eggless' : 'With egg'} · 6 stamps redeemed
+                                {activeReward.egg === 'eggless' ? 'Eggless' : 'With egg'} · Free reward box unlocked
                               </p>
                             </div>
-                            <span className="shrink-0 font-bold text-[#1D6B4A]">Free (₹0)</span>
+                            <span className="shrink-0 font-bold text-berry">Free (₹0)</span>
                           </div>
                         </li>
                       )}
@@ -1457,7 +1478,7 @@ function CheckoutFlow({
                 <li className="py-3 text-sm">
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-start gap-2.5">
-                      <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[#E6F4ED] text-[#1D6B4A]">
+                      <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-berry text-cream shadow-soft">
                         <Gift size={15} aria-hidden="true" />
                       </span>
                       <div>
@@ -1465,11 +1486,11 @@ function CheckoutFlow({
                           {activeReward.productName} Cupcakes · Box of 6
                         </p>
                         <p className="text-xs text-ink/75">
-                          {activeReward.egg === 'eggless' ? 'Eggless' : 'With egg'} · Free Loyalty Reward
+                          {activeReward.egg === 'eggless' ? 'Eggless' : 'With egg'} · Free Cupcake Reward
                         </p>
                       </div>
                     </div>
-                    <p className="shrink-0 font-bold text-[#1D6B4A]">Free (₹0)</p>
+                    <p className="shrink-0 font-bold text-berry">Free (₹0)</p>
                   </div>
                 </li>
               )}

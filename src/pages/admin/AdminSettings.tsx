@@ -40,7 +40,7 @@ type SettingsCache = {
 export default function AdminSettings() {
   const cached = readCache<SettingsCache>('admin:settings')
   const [tab, setTab] = useState<'store' | 'dates'>('store')
-  const [capacity, setCapacity] = useState(() => cached?.capacity ?? '5')
+  const [capacity, setCapacity] = useState(() => cached?.capacity ?? '20')
   const [deliveryFee, setDeliveryFee] = useState(() => cached?.deliveryFee ?? '60')
   const [eggless, setEggless] = useState(() => cached?.eggless ?? '0')
   const [pickupEnabled, setPickupEnabled] = useState(() => cached?.pickupEnabled ?? true)
@@ -163,8 +163,8 @@ export default function AdminSettings() {
       setMsg('All numbers must be 0 or higher.')
       return
     }
-    if (parsedPincodes.some((p) => !/^[0-9]{6}$/.test(p))) {
-      setMsg('Every pincode must be 6 digits (e.g., 560001, 560002).')
+    if (parsedPincodes.some((p) => !/^641[0-9]{3}$/.test(p))) {
+      setMsg('Every pincode must be a 6-digit Coimbatore pincode (e.g., 641001, 641023).')
       return
     }
 
@@ -424,16 +424,16 @@ export default function AdminSettings() {
                 <h2 className="text-lg font-black text-coral">Serviceable pincodes</h2>
               </div>
               <span className="rounded-full bg-pink/70 px-3 py-0.5 text-[11px] font-bold text-berry">
-                {parsedPincodes.length === 0 ? 'All pincodes allowed' : `${parsedPincodes.length} active`}
+                {parsedPincodes.length === 0 ? 'All Coimbatore (641xxx)' : `${parsedPincodes.length} active`}
               </span>
             </div>
 
             <label className="grid gap-1.5 text-xs font-bold text-ink/80">
-              Comma-separated 6-digit pincodes (leave blank to deliver everywhere)
+              Coimbatore 6-digit pincodes (leave blank to deliver across all 641xxx Coimbatore pincodes)
               <textarea
                 rows={2}
                 className="w-full rounded-xl border border-ink/20 bg-white p-3 text-sm focus:border-berry focus:outline-none"
-                placeholder="560001, 560002, 560003"
+                placeholder="641001, 641002, 641023"
                 value={pincodes}
                 onChange={(e) => setPincodes(e.target.value)}
               />

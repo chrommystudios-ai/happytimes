@@ -55,14 +55,14 @@ export default function Home() {
             <Wordmark size="lg" />
           </h1>
           <p className="mx-auto mt-5 max-w-xl text-base leading-relaxed sm:text-lg">
-            Made-to-order home-baked cakes, brownies, and cupcakes delivered to your door on your chosen date.
+            Made-to-order home-baked cakes, brownies, and cupcakes delivered across Coimbatore on your chosen date.
           </p>
           <div className="mt-4 flex flex-wrap items-center justify-center gap-2 text-xs font-extrabold text-berry">
             <span className="rounded-pill bg-cream/90 px-3.5 py-1.5 shadow-soft">5 years of baking</span>
             <span className="rounded-pill bg-cream/90 px-3.5 py-1.5 shadow-soft">2,000+ happy customers</span>
           </div>
           <p className="mt-3 text-xs font-bold uppercase tracking-wider text-berry">
-            {settings.standardLeadHours}h standard orders · {settings.customLeadHours}h custom &amp; tiered · Cash on Delivery (+{inr(settings.deliveryFee)} delivery)
+            {settings.standardLeadHours}h standard orders · {settings.customLeadHours}h custom &amp; tiered · Cash on Delivery (+{inr(settings.deliveryFee)} Coimbatore delivery)
           </p>
 
           <div className="mt-7 flex flex-wrap justify-center gap-3">

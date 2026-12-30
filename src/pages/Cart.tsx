@@ -344,30 +344,30 @@ export default function Cart() {
             </ul>
 
             {activeReward && (
-              <div className="flex items-start justify-between gap-3 rounded-2xl border-2 border-berry/25 bg-gradient-to-r from-[#E6F4ED]/65 to-pink/35 p-3.5 text-sm">
+              <div className="flex items-start justify-between gap-3 rounded-2xl border-2 border-berry/25 bg-pink/30 p-3.5 text-sm">
                 <div className="flex items-start gap-3">
-                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#1D6B4A] text-white">
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-berry text-cream shadow-soft">
                     <Gift size={18} aria-hidden="true" />
                   </span>
                   <div>
                     <p className="inline-flex flex-wrap items-center gap-1.5 font-black text-ink">
                       <span>{activeReward.productName} Cupcakes · Box of 6</span>
-                      <span className="rounded-pill bg-[#E6F4ED] px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#1D6B4A]">
-                        Loyalty Reward
+                      <span className="rounded-xl bg-berry px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-cream">
+                        Cupcake Reward
                       </span>
                     </p>
                     <p className="text-xs text-ink/75">
-                      {activeReward.egg === 'eggless' ? 'Eggless' : 'With egg'} · 6 stamps redeemed on order
+                      {activeReward.egg === 'eggless' ? 'Eggless' : 'With egg'} · Free reward box unlocked
                     </p>
                   </div>
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-1.5">
-                  <span className="font-black text-[#1D6B4A]">Free (₹0)</span>
+                  <span className="font-black text-berry">Free (₹0)</span>
                   <button
                     type="button"
                     onClick={() => setLoyaltyReward(null)}
                     aria-label="Remove loyalty reward"
-                    className="inline-flex items-center gap-1 rounded-full border border-berry/20 bg-white px-2.5 py-1 text-[11px] font-bold text-berry/80 transition hover:bg-pink hover:text-berry"
+                    className="inline-flex items-center gap-1 rounded-xl border border-berry/20 bg-white px-2.5 py-1 text-[11px] font-bold text-berry transition hover:bg-pink"
                   >
                     <Trash2 size={11} aria-hidden="true" />
                     Remove
@@ -403,7 +403,7 @@ export default function Cart() {
                       <Truck size={14} aria-hidden="true" />
                       Home Delivery
                     </span>
-                    <span className="text-[11px] font-semibold opacity-80">+{inr(deliveryFee)}</span>
+                    <span className="text-[11px] font-semibold opacity-80">Coimbatore · +{inr(deliveryFee)}</span>
                   </button>
 
                   <button

@@ -8,7 +8,7 @@ import SectionTitle from '../components/ui/SectionTitle'
 import { ListPageSkeleton } from '../components/ui/Skeleton'
 import StripedSection from '../components/ui/StripedSection'
 import { useAuth } from '../features/auth/AuthContext'
-import { normalizeIndianPhone } from '../features/checkout/schema'
+import { COIMBATORE_PIN_RE, normalizeIndianPhone } from '../features/checkout/schema'
 import { readCache, writeCache } from '../lib/cache'
 import { supabase } from '../lib/supabase'
 
@@ -77,7 +77,10 @@ export default function AccountAddresses() {
     if (name.trim().length < 2) return setErr('Enter recipient name.')
     if (!/^[6-9][0-9]{9}$/.test(cleanPhone)) return setErr('Enter a valid 10-digit Indian mobile number.')
     if (address.trim().length < 6) return setErr('Enter the full delivery address.')
-    if (!/^[0-9]{6}$/.test(pincode.trim())) return setErr('Enter a 6-digit pincode.')
+    if (!/^[0-9]{6}$/.test(pincode.trim())) return setErr('Enter a 6-digit Coimbatore pincode.')
+    if (!COIMBATORE_PIN_RE.test(pincode.trim())) {
+      return setErr('Home delivery is available in Coimbatore only (641xxx pincodes).')
+    }
 
     setBusy(true)
     const { data, error } = await supabase
@@ -202,8 +205,8 @@ export default function AccountAddresses() {
                         <input value={landmark} onChange={(e) => setLandmark(e.target.value)} className={inputCls} />
                       </label>
                       <label className="grid gap-1 text-xs font-bold text-ink/80">
-                        Pincode *
-                        <input inputMode="numeric" maxLength={6} value={pincode} onChange={(e) => setPincode(e.target.value)} className={inputCls} />
+                        Pincode (Coimbatore only) *
+                        <input inputMode="numeric" maxLength={6} placeholder="641023" value={pincode} onChange={(e) => setPincode(e.target.value)} className={inputCls} />
                       </label>
                     </div>
 

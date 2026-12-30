@@ -46,7 +46,7 @@ export default function AdminDashboard() {
   const cached = readCache<DashCache>('admin:dashboard')
   const [orders, setOrders] = useState<OrderRecord[]>(() => cached?.orders ?? [])
   const [users, setUsers] = useState<AdminUserRow[]>(() => cached?.users ?? [])
-  const [dailyCap, setDailyCap] = useState(() => cached?.dailyCap ?? 5)
+  const [dailyCap, setDailyCap] = useState(() => cached?.dailyCap ?? 20)
   const [loading, setLoading] = useState(!cached)
   const [error, setError] = useState('')
   const [busyId, setBusyId] = useState<string | null>(null)
@@ -69,7 +69,7 @@ export default function AdminDashboard() {
       if (!alive) return
       const nextOrders = oErr ? orders : ((o ?? []) as OrderRecord[])
       const nextUsers = !uErr && Array.isArray(u) ? (u as AdminUserRow[]) : users
-      const nextCap = s ? Number(s.daily_capacity ?? 5) : dailyCap
+      const nextCap = s ? Number(s.daily_capacity ?? 20) : dailyCap
       if (oErr) setError(oErr.message)
       else setOrders(nextOrders)
       if (!uErr && Array.isArray(u)) setUsers(nextUsers)
@@ -80,7 +80,7 @@ export default function AdminDashboard() {
     void loadAll()
 
     const ch = client
-      .channel('admin-dashboard')
+      .channel(`admin-dashboard-${crypto.randomUUID()}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, () => {
         void loadAll()
       })

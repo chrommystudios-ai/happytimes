@@ -1,5 +1,7 @@
 import { z } from 'zod'
 
+export const COIMBATORE_PIN_RE = /^641[0-9]{3}$/
+
 export function normalizeIndianPhone(raw: string): string {
   const stripped = raw.replace(/[\s-]/g, '')
   return stripped.replace(/^(\+91|91|0)(?=[0-9]{10}$)/, '')
@@ -55,7 +57,13 @@ export const checkoutSchema = z
         ctx.addIssue({
           code: 'custom',
           path: ['pincode'],
-          message: 'Enter a 6-digit pincode.',
+          message: 'Enter a 6-digit Coimbatore pincode.',
+        })
+      } else if (!COIMBATORE_PIN_RE.test(data.pincode.trim())) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['pincode'],
+          message: 'Home delivery is available in Coimbatore only (641xxx pincodes).',
         })
       }
     }

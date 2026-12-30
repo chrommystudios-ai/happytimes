@@ -108,7 +108,7 @@ export default function AdminOrders() {
   const business = useBusinessDetails()
   const cached = readCache<OrdersCache>('admin:orders')
   const [orders, setOrders] = useState<OrderRecord[]>(() => cached?.orders ?? [])
-  const [dailyCap, setDailyCap] = useState(() => cached?.dailyCap ?? 5)
+  const [dailyCap, setDailyCap] = useState(() => cached?.dailyCap ?? 20)
   const [loading, setLoading] = useState(!cached)
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
@@ -134,7 +134,7 @@ export default function AdminOrders() {
       ])
       if (!alive) return
       const nextOrders = (data ?? []) as OrderRecord[]
-      const nextCap = s ? Number(s.daily_capacity ?? 5) : dailyCap
+      const nextCap = s ? Number(s.daily_capacity ?? 20) : dailyCap
       if (err) setError(err.message)
       else {
         setOrders(nextOrders)
@@ -146,7 +146,7 @@ export default function AdminOrders() {
     void fetchAll()
 
     const ch = client
-      .channel('admin-orders')
+      .channel(`admin-orders-${crypto.randomUUID()}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, () => {
         void fetchAll()
       })

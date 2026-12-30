@@ -111,7 +111,7 @@ export default function Track() {
     if (!supabase || !orderId) return
     const client = supabase
     const channel = client
-      .channel(`track:${orderId}`)
+      .channel(`track:${orderId}:${crypto.randomUUID()}`)
       .on(
         'postgres_changes',
         { event: 'UPDATE', schema: 'public', table: 'orders', filter: `id=eq.${orderId}` },

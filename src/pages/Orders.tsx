@@ -103,7 +103,7 @@ export default function Orders() {
     if (!supabase || !uid) return
     const client = supabase
     const channel = client
-      .channel(`orders:${uid}`)
+      .channel(`orders:${uid}:${crypto.randomUUID()}`)
       .on(
         'postgres_changes',
         { event: 'UPDATE', schema: 'public', table: 'orders', filter: `user_id=eq.${uid}` },

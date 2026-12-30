@@ -3,6 +3,7 @@ import type { Session, User } from '@supabase/supabase-js'
 import { clearPendingFormConsent, readPendingFormConsent } from '../../lib/consent'
 import { supabase } from '../../lib/supabase'
 import { clearPendingPhotos } from '../cart/photoStore'
+import { prefetchLoyalty } from '../loyalty/useLoyalty'
 import { safeReturnPath } from './authHelpers'
 
 export interface AppUser {
@@ -82,12 +83,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void client.auth.getSession().then(({ data, error }) => {
       if (!alive) return
       if (error) setAuthError(error.message)
+      if (data.session?.user?.id) prefetchLoyalty(data.session.user.id)
       setSession(data.session)
       setIsLoading(false)
     })
 
     const { data: sub } = client.auth.onAuthStateChange((_event, next) => {
       if (!alive) return
+      if (next?.user?.id) prefetchLoyalty(next.user.id)
       setSession(next)
       setIsLoading(false)
     })

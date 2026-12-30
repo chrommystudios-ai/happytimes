@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { Award, Check, Gift, ShoppingBag, Sparkles, Store, Truck, X } from 'lucide-react'
+import { Check, Gift, ShoppingBag, Sparkles, Store, Truck, X } from 'lucide-react'
 import Button from './ui/Button'
 import Card from './ui/Card'
 import { useAuth } from '../features/auth/AuthContext'
@@ -9,6 +9,40 @@ import { useCart } from '../features/cart/CartContext'
 import { useLoyalty } from '../features/loyalty/useLoyalty'
 import { inr } from '../features/menu/pricing'
 import { useMenu } from '../features/menu/useMenu'
+
+function CupcakeIcon({ filled, size = 24 }: { filled: boolean; size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="4.2" r="1.4" fill={filled ? '#FFD4CE' : 'currentColor'} opacity={filled ? 1 : 0.7} />
+      <path
+        d="M5.5 12.2C4.7 12.2 4 11.5 4 10.6c0-1.1.8-2 1.9-2.2.5-1.9 2.2-3.2 4.3-3.2.7 0 1.3.1 1.8.4.5-.3 1.1-.4 1.8-.4 2.1 0 3.8 1.3 4.3 3.2 1.1.2 1.9 1.1 1.9 2.2 0 .9-.7 1.6-1.5 1.6H5.5Z"
+        fill={filled ? 'currentColor' : 'none'}
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M6.4 12.4h11.2l-1.3 6.9a1.4 1.4 0 0 1-1.4 1.2H9.1a1.4 1.4 0 0 1-1.4-1.2l-1.3-6.9Z"
+        fill={filled ? '#FFD4CE' : 'none'}
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M9.6 13.5l.6 5.6M14.4 13.5l-.6 5.6"
+        stroke={filled ? '#AD2A41' : 'currentColor'}
+        strokeWidth="1.35"
+        strokeLinecap="round"
+      />
+    </svg>
+  )
+}
 
 interface LoyaltyStampCardProps {
   /** 'cart' keeps user on the Cart page when attaching the reward to the current order. */
@@ -51,23 +85,6 @@ export default function LoyaltyStampCard({ variant = 'default', className = '' }
     ? Math.max(0, loyalty.availableStamps - target)
     : 0
 
-  if (loyalty.loading && loyalty.stampsEarned === 0) {
-    return (
-      <Card className={`animate-pulse border border-berry/15 bg-cream/95 ${className}`} aria-busy="true">
-        <div className="flex items-center justify-between gap-3">
-          <div className="h-5 w-44 rounded-full bg-pink/60" />
-          <div className="h-6 w-24 rounded-full bg-pink/60" />
-        </div>
-        <div className="mt-4 grid grid-cols-6 gap-2 sm:gap-3">
-          {Array.from({ length: 6 }).map((_, idx) => (
-            <div key={idx} className="mx-auto aspect-square w-full max-w-[48px] rounded-full bg-pink/55" />
-          ))}
-        </div>
-        <div className="mt-4 h-4 w-64 rounded-full bg-pink/50" />
-      </Card>
-    )
-  }
-
   function handleAttachToOrder() {
     if (!selectedCupcake) return
     setLoyaltyReward({
@@ -92,95 +109,105 @@ export default function LoyaltyStampCard({ variant = 'default', className = '' }
 
   return (
     <Card
-      className={`relative overflow-hidden border-2 border-berry/20 bg-gradient-to-br from-cream via-cream to-pink/35 text-left ${className}`}
-      aria-label="Customer Loyalty Stamp Card"
+      className={`relative overflow-hidden border-2 border-berry/25 bg-cream text-left ${className}`}
+      aria-label="Cupcake Loyalty Reward Box"
     >
-      {/* Card header: Customer Name + Live Stamp Counter */}
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
+      {/* Header: Customer Name + Order Progress Box */}
+      <div className="flex flex-wrap items-start justify-between gap-2.5">
+        <div className="min-w-0">
           <p className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-berry">
-            <Award size={13} aria-hidden="true" />
-            Happy Times Stamp Card
+            <CupcakeIcon filled size={14} />
+            Cupcake Reward Box
           </p>
-          <h2 className="mt-0.5 text-lg font-black tracking-tight text-ink sm:text-xl">
+          <h2 className="mt-0.5 truncate font-brand text-xl font-black tracking-tight text-coral sm:text-2xl">
             {customerName}
           </h2>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="rounded-pill bg-berry px-3 py-1 text-xs font-extrabold text-cream shadow-soft">
-            {filled} / {target} stamped
+          <span
+            className={`rounded-xl border border-berry/20 bg-berry px-3 py-1.5 text-xs font-extrabold text-cream shadow-soft ${
+              loyalty.loading ? 'animate-pulse' : ''
+            }`}
+          >
+            {loyalty.loading ? `… / ${target} orders` : `${filled} / ${target} orders`}
           </span>
           {bonusCarryover > 0 && (
-            <span className="rounded-pill bg-[#E6F4ED] px-2.5 py-1 text-[11px] font-extrabold text-[#1D6B4A]">
-              +{bonusCarryover} toward next box
+            <span className="rounded-xl border border-berry/20 bg-pink/75 px-2.5 py-1.5 text-[11px] font-extrabold text-berry">
+              +{bonusCarryover} bonus
             </span>
           )}
         </div>
       </div>
 
-      {/* Six Stamp Circles */}
+      {/* Six Cupcake Boxes (all box-shaped) */}
       <div
-        className="mt-4 grid grid-cols-6 gap-2 sm:gap-3"
+        className="mt-4 grid grid-cols-6 gap-1.5 sm:gap-2.5"
         role="img"
-        aria-label={`${filled} of ${target} order stamps collected`}
+        aria-label={`${filled} of ${target} cupcake reward boxes filled`}
       >
         {Array.from({ length: target }).map((_, idx) => {
-          const isStamped = idx < filled
-          const isRewardSlot = idx === target - 1
+          const isFilled = idx < filled
+          const isRewardBox = idx === target - 1
           return (
             <div key={idx} className="flex flex-col items-center gap-1">
               <motion.div
                 initial={false}
-                animate={isStamped ? { scale: [0.92, 1.06, 1] } : { scale: 1 }}
-                transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-                className={`relative grid aspect-square w-full max-w-[52px] place-items-center rounded-full border-2 transition-colors ${
-                  isStamped
+                animate={isFilled ? { scale: [0.94, 1.04, 1] } : { scale: 1 }}
+                transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                className={`relative grid aspect-square w-full max-w-[60px] place-items-center rounded-2xl border-2 transition-colors ${
+                  isFilled
                     ? 'border-berry bg-berry text-cream shadow-soft'
-                    : isRewardSlot
-                      ? 'border-dashed border-berry/50 bg-pink/45 text-berry'
-                      : 'border-dashed border-berry/30 bg-white/80 text-berry/65'
+                    : isRewardBox
+                      ? 'border-dashed border-berry/55 bg-pink/55 text-berry'
+                      : 'border-dashed border-berry/30 bg-white text-berry/45'
                 }`}
               >
-                {isStamped ? (
-                  <Check size={20} strokeWidth={3} aria-hidden="true" />
-                ) : isRewardSlot ? (
-                  <Gift size={18} aria-hidden="true" />
-                ) : (
-                  <span className="text-xs font-black sm:text-sm">{idx + 1}</span>
+                <CupcakeIcon filled={isFilled} size={24} />
+                {isFilled && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute right-1 top-1 grid h-3.5 w-3.5 place-items-center rounded bg-cream text-berry"
+                  >
+                    <Check size={9} strokeWidth={3.5} />
+                  </span>
                 )}
               </motion.div>
-              <span className="text-[10px] font-bold text-ink/65">
-                {isRewardSlot ? 'Free 6' : `#${idx + 1}`}
+              <span className="text-[10px] font-bold text-ink/70">
+                {isRewardBox ? 'Free Box' : `#${idx + 1}`}
               </span>
             </div>
           )
         })}
       </div>
 
-      {/* Progress Text OR Unlocked Reward Picker */}
-      {!loyalty.canClaim ? (
-        <div className="mt-4 rounded-2xl border border-ink/10 bg-white/85 px-3.5 py-2.5 text-xs sm:text-sm">
-          <p className="font-black text-berry">
+      {/* Progress Text OR Unlocked Cupcake Box Picker */}
+      {loyalty.loading ? (
+        <div className="mt-4 rounded-2xl border border-berry/15 bg-white px-3.5 py-2.5 text-xs sm:text-sm">
+          <p className="font-extrabold text-berry/80">Checking your reward progress…</p>
+        </div>
+      ) : !loyalty.canClaim ? (
+        <div className="mt-4 rounded-2xl border border-berry/15 bg-white px-3.5 py-2.5 text-xs sm:text-sm">
+          <p className="font-extrabold text-berry">
             Get a free Box of 6 Cupcakes in {loyalty.ordersRemaining} more confirmed{' '}
             {loyalty.ordersRemaining === 1 ? 'order' : 'orders'}
           </p>
-          <p className="mt-0.5 text-xs text-ink/75">
-            {loyalty.pendingOrders > 0
-              ? `You have ${loyalty.pendingOrders} placed ${loyalty.pendingOrders === 1 ? 'order' : 'orders'} awaiting confirmation — a circle fills as soon as your order is confirmed.`
-              : 'Every confirmed order marks 1 circle automatically. Once all 6 circles fill, choose your free cupcake box!'}
-          </p>
+          {loyalty.pendingOrders > 0 && (
+            <p className="mt-0.5 text-xs text-ink/75">
+              You have {loyalty.pendingOrders} placed {loyalty.pendingOrders === 1 ? 'order' : 'orders'} awaiting confirmation.
+            </p>
+          )}
         </div>
       ) : (
-        <div className="mt-4 space-y-3 rounded-2xl border-2 border-berry/30 bg-white p-3.5 sm:p-4">
+        <div className="mt-4 space-y-3 rounded-2xl border-2 border-berry/25 bg-white p-3.5 sm:p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="inline-flex items-center gap-1.5 text-sm font-black text-[#1D6B4A]">
-              <Sparkles size={15} aria-hidden="true" />
-              Reward unlocked: Free Box of 6 Cupcakes!
-              {loyalty.unlockedBoxes > 1 ? ` (${loyalty.unlockedBoxes} boxes ready)` : ''}
+            <p className="inline-flex items-center gap-1.5 font-brand text-sm font-black text-coral sm:text-base">
+              <Sparkles size={15} className="text-berry" aria-hidden="true" />
+              Free Box of 6 Cupcakes Unlocked!
+              {loyalty.unlockedBoxes > 1 ? ` (${loyalty.unlockedBoxes} boxes)` : ''}
             </p>
             {loyaltyReward && (
-              <span className="inline-flex items-center gap-1 rounded-pill bg-[#E6F4ED] px-2.5 py-1 text-[11px] font-black text-[#1D6B4A]">
+              <span className="inline-flex items-center gap-1 rounded-xl border border-berry/20 bg-pink/70 px-2.5 py-1 text-[11px] font-extrabold text-berry">
                 <Check size={12} aria-hidden="true" />
                 In Cart: {loyaltyReward.productName}
               </span>
@@ -189,7 +216,7 @@ export default function LoyaltyStampCard({ variant = 'default', className = '' }
 
           {cupcakes.length > 0 ? (
             <>
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 <div>
                   <p className="mb-1.5 text-[11px] font-black uppercase tracking-wider text-berry">
                     1. Pick your cupcake flavour
@@ -204,10 +231,10 @@ export default function LoyaltyStampCard({ variant = 'default', className = '' }
                           role="radio"
                           aria-checked={active}
                           onClick={() => setPickedProductId(cake.id)}
-                          className={`rounded-pill border px-3 py-1.5 text-xs font-extrabold transition ${
+                          className={`rounded-xl border-2 px-3 py-1.5 text-xs font-extrabold transition ${
                             active
                               ? 'border-berry bg-berry text-cream shadow-soft'
-                              : 'border-ink/15 bg-pink/25 text-ink hover:bg-pink/55'
+                              : 'border-berry/15 bg-cream text-ink hover:border-berry/40 hover:bg-pink/35'
                           }`}
                         >
                           {cake.name}
@@ -221,7 +248,11 @@ export default function LoyaltyStampCard({ variant = 'default', className = '' }
                   <p className="mb-1.5 text-[11px] font-black uppercase tracking-wider text-berry">
                     2. Egg preference
                   </p>
-                  <div className="inline-flex rounded-pill border border-ink/15 bg-pink/25 p-0.5" role="radiogroup" aria-label="Reward egg preference">
+                  <div
+                    className="inline-flex gap-1 rounded-xl border border-berry/20 bg-cream p-1"
+                    role="radiogroup"
+                    aria-label="Reward egg preference"
+                  >
                     {(['egg', 'eggless'] as const).map((choice) => {
                       const active = selectedEgg === choice
                       return (
@@ -231,8 +262,8 @@ export default function LoyaltyStampCard({ variant = 'default', className = '' }
                           role="radio"
                           aria-checked={active}
                           onClick={() => setPickedEgg(choice)}
-                          className={`rounded-pill px-3 py-1 text-xs font-extrabold transition ${
-                            active ? 'bg-berry text-cream shadow-soft' : 'text-ink/80 hover:text-ink'
+                          className={`rounded-lg px-3 py-1 text-xs font-extrabold transition ${
+                            active ? 'bg-berry text-cream shadow-soft' : 'text-ink/80 hover:bg-pink/40 hover:text-berry'
                           }`}
                         >
                           {choice === 'egg' ? 'With egg' : 'Eggless'}
@@ -246,22 +277,22 @@ export default function LoyaltyStampCard({ variant = 'default', className = '' }
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 {items.length > 0 ? (
                   <>
-                    <Button type="button" onClick={handleAttachToOrder} className="text-xs sm:text-sm">
+                    <Button type="button" onClick={handleAttachToOrder} className="!rounded-xl text-xs sm:text-sm">
                       <ShoppingBag size={14} className="mr-1.5" aria-hidden="true" />
                       {loyaltyReward ? 'Update Free Box in Cart (₹0)' : 'Add Free Box with Order (₹0)'}
                     </Button>
-                    <Button type="button" variant="ghost" onClick={handleOrderSeparately} className="text-xs sm:text-sm">
+                    <Button type="button" variant="ghost" onClick={handleOrderSeparately} className="!rounded-xl text-xs sm:text-sm">
                       <Gift size={14} className="mr-1.5" aria-hidden="true" />
                       Order Separately
                     </Button>
                   </>
                 ) : (
                   <>
-                    <Button type="button" onClick={handleOrderSeparately} className="text-xs sm:text-sm">
+                    <Button type="button" onClick={handleOrderSeparately} className="!rounded-xl text-xs sm:text-sm">
                       <Gift size={14} className="mr-1.5" aria-hidden="true" />
                       Order Separately Now
                     </Button>
-                    <Button type="button" variant="ghost" onClick={handleAttachToOrder} className="text-xs sm:text-sm">
+                    <Button type="button" variant="ghost" onClick={handleAttachToOrder} className="!rounded-xl text-xs sm:text-sm">
                       <ShoppingBag size={14} className="mr-1.5" aria-hidden="true" />
                       {variant === 'cart' ? 'Attach to Cart (₹0)' : 'Save & Shop Cakes (₹0)'}
                     </Button>
@@ -272,7 +303,7 @@ export default function LoyaltyStampCard({ variant = 'default', className = '' }
                   <button
                     type="button"
                     onClick={() => setLoyaltyReward(null)}
-                    className="inline-flex h-8 items-center gap-1 rounded-pill border border-ink/15 px-3 text-xs font-bold text-ink/75 transition hover:bg-pink/35 hover:text-berry"
+                    className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-berry/20 bg-cream px-3 text-xs font-bold text-berry transition hover:bg-pink/40"
                   >
                     <X size={13} aria-hidden="true" />
                     Remove from cart
@@ -280,20 +311,20 @@ export default function LoyaltyStampCard({ variant = 'default', className = '' }
                 )}
               </div>
 
-              <p className="flex items-start gap-1.5 rounded-xl bg-pink/30 px-3 py-2 text-[11px] font-semibold text-ink/80">
-                <span className="mt-0.5 inline-flex shrink-0 items-center gap-1 text-berry">
-                  {loyalty.pickupEnabled ? <Store size={12} aria-hidden="true" /> : <Truck size={12} aria-hidden="true" />}
+              <p className="flex items-start gap-2 rounded-xl border border-berry/15 bg-pink/35 px-3 py-2 text-[11px] font-semibold text-ink/85">
+                <span className="mt-0.5 inline-flex shrink-0 items-center text-berry">
+                  {loyalty.pickupEnabled ? <Store size={13} aria-hidden="true" /> : <Truck size={13} aria-hidden="true" />}
                 </span>
                 <span>
                   Order alongside another cake for <strong>no extra delivery fee</strong>, or order separately:{' '}
                   {loyalty.pickupEnabled ? (
                     <>
-                      <strong>₹0 total with Self-Pickup</strong> at Podanur, or{' '}
-                      <strong>{inr(loyalty.deliveryFee)} delivery charge</strong> for Home Delivery.
+                      <strong>₹0 with Self-Pickup</strong> at Podanur, or{' '}
+                      <strong>{inr(loyalty.deliveryFee)} Coimbatore delivery charge</strong>.
                     </>
                   ) : (
                     <>
-                      <strong>{inr(loyalty.deliveryFee)} delivery charge</strong> applies for standalone Home Delivery.
+                      <strong>{inr(loyalty.deliveryFee)} Coimbatore delivery charge</strong> applies for standalone Home Delivery.
                     </>
                   )}
                 </span>

@@ -146,7 +146,7 @@ export default function Product() {
             </ButtonLink>
           </div>
           <p className="text-xs text-ink/75">
-            Cash on Delivery · Delivery fee {inr(settings.deliveryFee)} shown in cart · Min {settings.standardLeadHours}h
+            Cash on Delivery · Coimbatore delivery fee {inr(settings.deliveryFee)} shown in cart · Min {settings.standardLeadHours}h
             notice ({settings.customLeadHours}h custom/tiered).
           </p>
         </Card>
