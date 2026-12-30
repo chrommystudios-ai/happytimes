@@ -7,6 +7,7 @@ import Card from '../components/ui/Card'
 import SectionTitle from '../components/ui/SectionTitle'
 import StripedSection from '../components/ui/StripedSection'
 import { useCart } from '../features/cart/CartContext'
+import { deliveryFeeBounds, useDeliveryZones } from '../features/checkout/useDeliveryZones'
 import { inr, weightLabel } from '../features/menu/pricing'
 import { useMenu } from '../features/menu/useMenu'
 
@@ -14,6 +15,8 @@ const EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1]
 
 export default function Menu() {
   const { categories, products, settings } = useMenu()
+  const { zones } = useDeliveryZones()
+  const feeRange = deliveryFeeBounds(zones, settings.deliveryFee)
   const { add, count } = useCart()
   const [q, setQ] = useState('')
   const [cat, setCat] = useState('all')
@@ -192,7 +195,7 @@ export default function Menu() {
           </ButtonLink>
         </div>
         <p className="mt-4 text-center text-xs font-medium text-ink/75">
-          Tap any price pill to add directly to your cart · Cash on Delivery · Coimbatore delivery fee {inr(settings.deliveryFee)} shown upfront
+          Tap any price pill to add directly to your cart · Cash on Delivery · Coimbatore delivery from {inr(feeRange.min)} by distance
         </p>
       </div>
     </StripedSection>

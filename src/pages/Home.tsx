@@ -11,6 +11,7 @@ import { useAuth } from '../features/auth/AuthContext'
 import { useCart } from '../features/cart/CartContext'
 import { inr, weightLabel } from '../features/menu/pricing'
 import { useMenu } from '../features/menu/useMenu'
+import { deliveryFeeBounds, useDeliveryZones } from '../features/checkout/useDeliveryZones'
 import { useBusinessDetails } from '../lib/siteConfig'
 
 const MOST_ORDERED_SLUGS = [
@@ -25,6 +26,8 @@ const MOST_ORDERED_SLUGS = [
 export default function Home() {
   const { isAdmin } = useAuth()
   const { categories, products, settings } = useMenu()
+  const { zones } = useDeliveryZones()
+  const feeRange = deliveryFeeBounds(zones, settings.deliveryFee)
   const business = useBusinessDetails()
   const { add } = useCart()
   const [addedMsg, setAddedMsg] = useState('')
@@ -62,7 +65,7 @@ export default function Home() {
             <span className="rounded-pill bg-cream/90 px-3.5 py-1.5 shadow-soft">2,000+ happy customers</span>
           </div>
           <p className="mt-3 text-xs font-bold uppercase tracking-wider text-berry">
-            {settings.standardLeadHours}h standard orders · {settings.customLeadHours}h custom &amp; tiered · Cash on Delivery (+{inr(settings.deliveryFee)} Coimbatore delivery)
+            {settings.standardLeadHours}h standard orders · {settings.customLeadHours}h custom &amp; tiered · Cash on Delivery (Coimbatore delivery from {inr(feeRange.min)})
           </p>
 
           <div className="mt-7 flex flex-wrap justify-center gap-3">

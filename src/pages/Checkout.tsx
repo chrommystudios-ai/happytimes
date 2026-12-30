@@ -16,6 +16,7 @@ import { useCart, type CartItem, type LoyaltyReward } from '../features/cart/Car
 import { getPendingPhoto, removePendingPhoto, setPendingPhoto } from '../features/cart/photoStore'
 import DeliveryCalendar from '../features/checkout/DeliveryCalendar'
 import { clearCheckoutDraft, loadCheckoutDraft, saveCheckoutDraft, type CheckoutStep } from '../features/checkout/draftStore'
+import { deliveryFeeBounds, resolveDeliveryZoneFee, useDeliveryZones } from '../features/checkout/useDeliveryZones'
 import { formatDisplayDate, formatSlot, maxDeliveryDate, minDeliveryDate } from '../features/checkout/dates'
 import {
   checkoutSchema,
@@ -161,6 +162,7 @@ function CheckoutFlow({
   } = useCart()
   const { profile } = useAuth()
   const loyalty = useLoyalty()
+  const { zones } = useDeliveryZones()
   const business = useBusinessDetails()
   const { products, options } = useMenu()
   const nav = useNavigate()
@@ -401,8 +403,22 @@ function CheckoutFlow({
     [checkoutItems, livePricing],
   )
 
+  // Pincode check & live Coimbatore distance zone fee
+  const validPinFormat = /^[0-9]{6}$/.test(selectedPincode)
+  const isCoimbatorePin = !validPinFormat || COIMBATORE_PIN_RE.test(selectedPincode)
+  const pincodeRestricted = settings.serviceable_pincodes.length > 0
+  const pincodeServiceable =
+    !validPinFormat ||
+    (isCoimbatorePin && (!pincodeRestricted || settings.serviceable_pincodes.includes(selectedPincode)))
+  const { fee: zoneDeliveryFee, zone: matchedZone } = resolveDeliveryZoneFee(
+    zones,
+    selectedPincode,
+    settings.delivery_fee,
+  )
+  const feeBounds = deliveryFeeBounds(zones, settings.delivery_fee)
+
   const effectiveDiscount = checkoutItems.length > 0 && coupon ? Math.min(liveSubtotal, discount) : 0
-  const effectiveDeliveryFee = isPickup ? 0 : settings.delivery_fee
+  const effectiveDeliveryFee = isPickup ? 0 : zoneDeliveryFee
   const total = Math.max(0, liveSubtotal - effectiveDiscount) + effectiveDeliveryFee
 
   function chooseFulfillment(next: FulfillmentType) {
@@ -410,14 +426,6 @@ function CheckoutFlow({
     setValue('fulfillment_type', next, { shouldValidate: true })
     setFulfillment(next)
   }
-
-  // Pincode check state
-  const validPinFormat = /^[0-9]{6}$/.test(selectedPincode)
-  const isCoimbatorePin = !validPinFormat || COIMBATORE_PIN_RE.test(selectedPincode)
-  const pincodeRestricted = settings.serviceable_pincodes.length > 0
-  const pincodeServiceable =
-    !validPinFormat ||
-    (isCoimbatorePin && (!pincodeRestricted || settings.serviceable_pincodes.includes(selectedPincode)))
 
   function selectSavedAddress(addr: SavedAddress) {
     clearErrors(DELIVERY_STEP_FIELDS)
@@ -793,7 +801,11 @@ function CheckoutFlow({
                           Home Delivery
                         </span>
                         <span className="text-[11px] font-semibold opacity-80">
-                          Coimbatore · +{inr(settings.delivery_fee)}
+                          {validPinFormat && isCoimbatorePin
+                            ? matchedZone
+                              ? `${matchedZone.area_name} · ${inr(zoneDeliveryFee)}`
+                              : `Coimbatore · ${inr(zoneDeliveryFee)}`
+                            : `Coimbatore · ${inr(feeBounds.min)}–${inr(feeBounds.max)} by km`}
                         </span>
                       </button>
 
@@ -856,7 +868,9 @@ function CheckoutFlow({
                         {addresses.map((addr) => {
                           const isSelected = selectedAddressId === addr.id
                           const pinOk =
-                            !pincodeRestricted || settings.serviceable_pincodes.includes(addr.pincode)
+                            COIMBATORE_PIN_RE.test(addr.pincode) &&
+                            (!pincodeRestricted || settings.serviceable_pincodes.includes(addr.pincode))
+                          const addrFee = resolveDeliveryZoneFee(zones, addr.pincode, settings.delivery_fee)
                           return (
                             <button
                               key={addr.id}
@@ -871,6 +885,11 @@ function CheckoutFlow({
                               <div className="flex items-center justify-between gap-2">
                                 <span className="font-black text-coral">{addr.label}</span>
                                 <span className="flex items-center gap-1">
+                                  {pinOk && (
+                                    <span className="rounded-lg bg-pink/70 px-2 py-0.5 text-[10px] font-bold text-berry">
+                                      {inr(addrFee.fee)}
+                                    </span>
+                                  )}
                                   {addr.is_default && (
                                     <span className="rounded-full bg-berry px-2 py-0.5 text-[10px] font-bold text-white">
                                       Default
@@ -963,7 +982,9 @@ function CheckoutFlow({
                           ) : validPinFormat ? (
                             pincodeServiceable ? (
                               <span className="text-xs font-bold text-emerald-700">
-                                Delivery available in Coimbatore ({selectedPincode}).
+                                {matchedZone
+                                  ? `${matchedZone.area_name} (~${matchedZone.approx_km} km from Podanur) — Delivery fee ${inr(zoneDeliveryFee)}.`
+                                  : `Coimbatore pincode ${selectedPincode} — Default delivery fee ${inr(zoneDeliveryFee)}.`}
                               </span>
                             ) : !isCoimbatorePin ? (
                               <span className="text-xs font-bold text-berry">
@@ -1513,10 +1534,16 @@ function CheckoutFlow({
                   <dd className="font-bold">-{inr(effectiveDiscount)}</dd>
                 </div>
               )}
-              <div className="flex justify-between">
-                <dt>{isPickup ? 'Self-Pickup' : 'Delivery fee'}</dt>
-                <dd className={`font-bold ${isPickup ? 'text-[#1D6B4A]' : ''}`}>
-                  {isPickup ? 'Free (₹0)' : inr(settings.delivery_fee)}
+              <div className="flex justify-between gap-2">
+                <dt>
+                  {isPickup
+                    ? 'Self-Pickup'
+                    : matchedZone
+                      ? `Delivery (${matchedZone.area_name} · ~${matchedZone.approx_km} km)`
+                      : 'Delivery fee'}
+                </dt>
+                <dd className={`shrink-0 font-bold ${isPickup ? 'text-[#1D6B4A]' : ''}`}>
+                  {isPickup ? 'Free (₹0)' : inr(effectiveDeliveryFee)}
                 </dd>
               </div>
               <div className="flex justify-between border-t border-ink/20 pt-2 text-base font-black text-berry">

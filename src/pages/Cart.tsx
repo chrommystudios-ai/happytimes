@@ -11,6 +11,8 @@ import StripedSection from '../components/ui/StripedSection'
 import { useAuth } from '../features/auth/AuthContext'
 import { useCart, type CartItem } from '../features/cart/CartContext'
 import { getPendingPhoto } from '../features/cart/photoStore'
+import { loadCheckoutDraft } from '../features/checkout/draftStore'
+import { deliveryFeeBounds, resolveDeliveryZoneFee, useDeliveryZones } from '../features/checkout/useDeliveryZones'
 import { useLoyalty } from '../features/loyalty/useLoyalty'
 import { basePrice, inr, weightLabel, type Weight } from '../features/menu/pricing'
 import { useMenu } from '../features/menu/useMenu'
@@ -49,11 +51,13 @@ export default function Cart() {
   } = useCart()
   const { user, needsProfile, openLogin } = useAuth()
   const loyalty = useLoyalty()
+  const { zones } = useDeliveryZones()
   const business = useBusinessDetails()
   const menu = useMenu()
   const nav = useNavigate()
 
-  const [deliveryFee, setDeliveryFee] = useState(60)
+  const [deliveryFee, setDeliveryFee] = useState(50)
+  const [savedDefaultPin, setSavedDefaultPin] = useState('')
   const [egglessSurcharge, setEgglessSurcharge] = useState(0)
   const [pickupEnabled, setPickupEnabled] = useState(true)
   const [pickupInstructions, setPickupInstructions] = useState('')
@@ -75,7 +79,7 @@ export default function Cart() {
         if (!alive) return
         if (data) {
           const row = data as Record<string, unknown>
-          setDeliveryFee(Number(row.delivery_fee ?? 60))
+          setDeliveryFee(Number(row.delivery_fee ?? 50))
           setEgglessSurcharge(Number(row.eggless_surcharge ?? 0))
           const pEnabled = row.pickup_enabled !== false
           setPickupEnabled(pEnabled)
@@ -88,6 +92,26 @@ export default function Cart() {
       alive = false
     }
   }, [setFulfillment])
+
+  useEffect(() => {
+    if (!supabase || !user?.id) return
+    let alive = true
+    void supabase
+      .from('user_addresses')
+      .select('pincode')
+      .eq('user_id', user.id)
+      .order('is_default', { ascending: false })
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!alive || !data?.pincode) return
+        setSavedDefaultPin(String(data.pincode))
+      })
+    return () => {
+      alive = false
+    }
+  }, [user?.id])
 
   // Compute availability & live price checks once live menu + settings arrive
   const availability = useMemo(() => {
@@ -177,11 +201,16 @@ export default function Cart() {
     }
   }, [user, loyalty.loading, loyalty.loyaltyEnabled, loyalty.canClaim, loyaltyReward, setLoyaltyReward])
 
+  const draftPin = user?.id ? (loadCheckoutDraft(user.id)?.values.pincode ?? '').trim() : ''
+  const activeCartPin = /^641[0-9]{3}$/.test(draftPin) ? draftPin : savedDefaultPin
+  const { fee: zoneDeliveryFee, zone: matchedZone } = resolveDeliveryZoneFee(zones, activeCartPin, deliveryFee)
+  const feeBounds = deliveryFeeBounds(zones, deliveryFee)
+
   const hasUnavailable = availability.unavailableIds.size > 0
   const hasCheckoutItems = items.length > 0 || Boolean(activeReward)
   const effectiveDiscount = coupon ? Math.min(subtotal, discount) : 0
   const activeFulfillment = pickupEnabled ? fulfillment : 'delivery'
-  const effectiveDeliveryFee = hasCheckoutItems && activeFulfillment === 'delivery' ? deliveryFee : 0
+  const effectiveDeliveryFee = hasCheckoutItems && activeFulfillment === 'delivery' ? zoneDeliveryFee : 0
   const total = Math.max(0, subtotal - effectiveDiscount) + effectiveDeliveryFee
 
   return (
@@ -403,7 +432,11 @@ export default function Cart() {
                       <Truck size={14} aria-hidden="true" />
                       Home Delivery
                     </span>
-                    <span className="text-[11px] font-semibold opacity-80">Coimbatore · +{inr(deliveryFee)}</span>
+                    <span className="text-[11px] font-semibold opacity-80">
+                      {matchedZone
+                        ? `${matchedZone.area_name} · ${inr(zoneDeliveryFee)}`
+                        : `Coimbatore · ${inr(feeBounds.min)}–${inr(feeBounds.max)}`}
+                    </span>
                   </button>
 
                   <button
@@ -449,12 +482,16 @@ export default function Cart() {
                   <dd className="font-bold">-{inr(effectiveDiscount)}</dd>
                 </div>
               )}
-              <div className="flex justify-between">
+              <div className="flex justify-between gap-2">
                 <dt className="text-ink/75">
-                  {activeFulfillment === 'pickup' ? 'Self-Pickup' : 'Delivery fee'}
+                  {activeFulfillment === 'pickup'
+                    ? 'Self-Pickup'
+                    : matchedZone
+                      ? `Delivery (${matchedZone.area_name} · ~${matchedZone.approx_km} km)`
+                      : `Delivery (${inr(feeBounds.min)}–${inr(feeBounds.max)} by pincode)`}
                 </dt>
-                <dd className={`font-bold ${activeFulfillment === 'pickup' ? 'text-[#1D6B4A]' : ''}`}>
-                  {activeFulfillment === 'pickup' ? 'Free (₹0)' : inr(deliveryFee)}
+                <dd className={`shrink-0 font-bold ${activeFulfillment === 'pickup' ? 'text-[#1D6B4A]' : ''}`}>
+                  {activeFulfillment === 'pickup' ? 'Free (₹0)' : inr(zoneDeliveryFee)}
                 </dd>
               </div>
               <div className="flex justify-between border-t border-ink/10 pt-2.5 text-base font-black text-berry">

@@ -7,7 +7,6 @@ import Card from './ui/Card'
 import { useAuth } from '../features/auth/AuthContext'
 import { useCart } from '../features/cart/CartContext'
 import { useLoyalty } from '../features/loyalty/useLoyalty'
-import { inr } from '../features/menu/pricing'
 import { useMenu } from '../features/menu/useMenu'
 
 function CupcakeIcon({ filled, size = 24 }: { filled: boolean; size?: number }) {
@@ -320,11 +319,11 @@ export default function LoyaltyStampCard({ variant = 'default', className = '' }
                   {loyalty.pickupEnabled ? (
                     <>
                       <strong>₹0 with Self-Pickup</strong> at Podanur, or{' '}
-                      <strong>{inr(loyalty.deliveryFee)} Coimbatore delivery charge</strong>.
+                      <strong>distance-based Coimbatore delivery charge</strong> (from ₹30).
                     </>
                   ) : (
                     <>
-                      <strong>{inr(loyalty.deliveryFee)} Coimbatore delivery charge</strong> applies for standalone Home Delivery.
+                      <strong>distance-based Coimbatore delivery charge</strong> applies for standalone Home Delivery.
                     </>
                   )}
                 </span>

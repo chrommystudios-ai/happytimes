@@ -5,12 +5,15 @@ import Card from '../components/ui/Card'
 import SectionTitle from '../components/ui/SectionTitle'
 import StripedSection from '../components/ui/StripedSection'
 import { useCart } from '../features/cart/CartContext'
+import { deliveryFeeBounds, useDeliveryZones } from '../features/checkout/useDeliveryZones'
 import { useMenu } from '../features/menu/useMenu'
 import { basePrice, inr, weightLabel, weightsFor, type Weight } from '../features/menu/pricing'
 
 export default function Product() {
   const { slug } = useParams<{ slug: string }>()
   const { categories, products, settings } = useMenu()
+  const { zones } = useDeliveryZones()
+  const feeRange = deliveryFeeBounds(zones, settings.deliveryFee)
   const { add } = useCart()
   const nav = useNavigate()
 
@@ -146,7 +149,7 @@ export default function Product() {
             </ButtonLink>
           </div>
           <p className="text-xs text-ink/75">
-            Cash on Delivery · Coimbatore delivery fee {inr(settings.deliveryFee)} shown in cart · Min {settings.standardLeadHours}h
+            Cash on Delivery · Coimbatore delivery from {inr(feeRange.min)} (free Self-Pickup) · Min {settings.standardLeadHours}h
             notice ({settings.customLeadHours}h custom/tiered).
           </p>
         </Card>

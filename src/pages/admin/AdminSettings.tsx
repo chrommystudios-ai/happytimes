@@ -1,11 +1,16 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { motion } from 'framer-motion'
-import { Award, Building2, CalendarOff, Check, Clock, MapPin, Plus, Sliders, Store, Trash2, X } from 'lucide-react'
+import { Award, Building2, CalendarOff, Check, Clock, MapPin, Plus, Sliders, Store, Trash2, Truck, X } from 'lucide-react'
 import Button from '../../components/ui/Button'
 import Card from '../../components/ui/Card'
 import DatePicker from '../../components/ui/DatePicker'
 import { ListPageSkeleton } from '../../components/ui/Skeleton'
 import { formatDisplayDate, istDate } from '../../features/checkout/dates'
+import {
+  fetchDeliveryZones,
+  invalidateDeliveryZonesCache,
+  type DeliveryZone,
+} from '../../features/checkout/useDeliveryZones'
 import { readCache, writeCache } from '../../lib/cache'
 import { publishBusinessDetails, siteConfig } from '../../lib/siteConfig'
 import { supabase } from '../../lib/supabase'
@@ -62,6 +67,13 @@ export default function AdminSettings() {
   const [blockDate, setBlockDate] = useState('')
   const [blockReason, setBlockReason] = useState('')
 
+  const [zones, setZones] = useState<DeliveryZone[]>([])
+  const [zPin, setZPin] = useState('')
+  const [zArea, setZArea] = useState('')
+  const [zKm, setZKm] = useState('')
+  const [zFee, setZFee] = useState('')
+  const [savingZone, setSavingZone] = useState(false)
+
   const [loading, setLoading] = useState(!cached)
   const [saving, setSaving] = useState(false)
   const [blocking, setBlocking] = useState(false)
@@ -73,11 +85,13 @@ export default function AdminSettings() {
     let alive = true
 
     void (async () => {
-      const [{ data: s }, { data: b }] = await Promise.all([
+      const [{ data: s }, { data: b }, zoneRows] = await Promise.all([
         client.from('settings').select('*').eq('id', 1).maybeSingle(),
         client.from('blocked_dates').select('blocked_on,reason').order('blocked_on'),
+        fetchDeliveryZones(true),
       ])
       if (!alive) return
+      setZones(zoneRows)
       const nextBlocked = (b ?? []) as BlockedRow[]
       if (s) {
         const sRow = s as Record<string, unknown>
@@ -260,6 +274,62 @@ export default function AdminSettings() {
     setMsg(`Unblocked ${formatDisplayDate(date)}.`)
   }
 
+  async function saveZone(e: FormEvent) {
+    e.preventDefault()
+    if (!supabase || savingZone) return
+    const pin = zPin.trim()
+    const area = zArea.trim()
+    const km = Number(zKm || 0)
+    const fee = Number(zFee)
+    if (!/^641[0-9]{3}$/.test(pin)) {
+      setMsg('Zone pincode must be a 6-digit Coimbatore pincode (641xxx).')
+      return
+    }
+    if (area.length < 2) {
+      setMsg('Enter an area name (at least 2 characters).')
+      return
+    }
+    if (Number.isNaN(km) || km < 0 || km > 100 || Number.isNaN(fee) || fee < 0) {
+      setMsg('Enter valid approx km (0-100) and fee (₹0 or more).')
+      return
+    }
+    setSavingZone(true)
+    setMsg('')
+    const { error } = await supabase.from('delivery_zones').upsert(
+      { pincode: pin, area_name: area, approx_km: km, fee, active: true },
+      { onConflict: 'pincode' },
+    )
+    setSavingZone(false)
+    if (error) {
+      setMsg(error.message)
+      return
+    }
+    invalidateDeliveryZonesCache()
+    setZones((prev) =>
+      [...prev.filter((z) => z.pincode !== pin), { pincode: pin, area_name: area, approx_km: km, fee, active: true }].sort(
+        (a, b) => a.approx_km - b.approx_km,
+      ),
+    )
+    setZPin('')
+    setZArea('')
+    setZKm('')
+    setZFee('')
+    setMsg(`Saved zone ${pin} (${area}) at ₹${fee}.`)
+  }
+
+  async function deleteZone(pincode: string) {
+    if (!supabase) return
+    setMsg('')
+    const { error } = await supabase.from('delivery_zones').delete().eq('pincode', pincode)
+    if (error) {
+      setMsg(error.message)
+      return
+    }
+    invalidateDeliveryZonesCache()
+    setZones((prev) => prev.filter((z) => z.pincode !== pincode))
+    setMsg(`Removed ${pincode}; it will use the default Coimbatore delivery fee (₹${deliveryFee}).`)
+  }
+
   const input = 'min-h-[42px] w-full rounded-xl border border-ink/20 bg-white px-3 text-sm focus:border-berry focus:outline-none'
 
   if (loading) return <ListPageSkeleton tiles={0} rows={4} />
@@ -312,6 +382,7 @@ export default function AdminSettings() {
       </div>
 
       {tab === 'store' && (
+        <div className="grid gap-4">
         <form onSubmit={(e) => void saveSettings(e)} className="grid gap-4">
           <Card className="grid gap-4">
             <div className="flex items-center gap-2 border-b border-ink/10 pb-3">
@@ -325,7 +396,7 @@ export default function AdminSettings() {
                 <input type="number" min={0} className={input} value={capacity} onChange={(e) => setCapacity(e.target.value)} />
               </label>
               <label className="grid gap-1 text-xs font-bold text-ink/80">
-                Delivery fee (₹)
+                Default delivery fee (₹, unlisted 641xxx)
                 <input type="number" min={0} className={input} value={deliveryFee} onChange={(e) => setDeliveryFee(e.target.value)} />
               </label>
               <label className="grid gap-1 text-xs font-bold text-ink/80">
@@ -486,6 +557,109 @@ export default function AdminSettings() {
             </div>
           </Card>
         </form>
+
+          <Card className="grid gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink/10 pb-3">
+              <div className="flex items-center gap-2">
+                <Truck size={16} className="text-berry" aria-hidden="true" />
+                <h2 className="text-lg font-black text-coral">Coimbatore distance zones ({zones.length})</h2>
+              </div>
+              <span className="rounded-full bg-pink/70 px-3 py-0.5 text-[11px] font-bold text-berry">
+                Distance from Podanur (641023)
+              </span>
+            </div>
+
+            <form onSubmit={(e) => void saveZone(e)} className="grid gap-2.5 sm:grid-cols-[120px_1fr_95px_95px_auto] sm:items-end">
+              <label className="grid gap-1 text-xs font-bold text-ink/80">
+                Pincode *
+                <input
+                  className={input}
+                  maxLength={6}
+                  inputMode="numeric"
+                  placeholder="641023"
+                  value={zPin}
+                  onChange={(e) => setZPin(e.target.value)}
+                />
+              </label>
+              <label className="grid gap-1 text-xs font-bold text-ink/80">
+                Area name *
+                <input
+                  className={input}
+                  placeholder="Podanur / RS Puram"
+                  value={zArea}
+                  onChange={(e) => setZArea(e.target.value)}
+                />
+              </label>
+              <label className="grid gap-1 text-xs font-bold text-ink/80">
+                Approx km
+                <input
+                  type="number"
+                  step="0.5"
+                  min={0}
+                  max={100}
+                  className={input}
+                  placeholder="5"
+                  value={zKm}
+                  onChange={(e) => setZKm(e.target.value)}
+                />
+              </label>
+              <label className="grid gap-1 text-xs font-bold text-ink/80">
+                Fee (₹) *
+                <input
+                  type="number"
+                  min={0}
+                  className={input}
+                  placeholder="50"
+                  value={zFee}
+                  onChange={(e) => setZFee(e.target.value)}
+                />
+              </label>
+              <Button type="submit" disabled={savingZone}>
+                <Plus size={15} className="mr-1" aria-hidden="true" />
+                {savingZone ? 'Saving…' : 'Save zone'}
+              </Button>
+            </form>
+
+            {zones.length > 0 && (
+              <ul className="max-h-72 divide-y divide-ink/10 overflow-y-auto rounded-2xl border border-ink/10 bg-cream/60 px-3">
+                {zones.map((z) => (
+                  <li key={z.pincode} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs sm:text-sm">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-lg bg-pink/70 px-2 py-0.5 font-mono text-xs font-black text-berry">
+                        {z.pincode}
+                      </span>
+                      <span className="font-bold text-ink">{z.area_name}</span>
+                      <span className="text-xs text-ink/65">~{z.approx_km} km</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-black text-berry">₹{z.fee}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setZPin(z.pincode)
+                          setZArea(z.area_name)
+                          setZKm(String(z.approx_km))
+                          setZFee(String(z.fee))
+                        }}
+                        className="rounded-lg border border-berry/20 bg-white px-2.5 py-1 text-[11px] font-bold text-berry transition hover:bg-pink"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void deleteZone(z.pincode)}
+                        aria-label={`Delete zone ${z.pincode}`}
+                        className="grid h-7 w-7 place-items-center rounded-lg border border-berry/20 bg-white text-berry/75 transition hover:bg-pink hover:text-berry"
+                      >
+                        <Trash2 size={12} aria-hidden="true" />
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        </div>
       )}
 
       {tab === 'dates' && (
